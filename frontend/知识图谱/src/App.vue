@@ -1,29 +1,18 @@
 <template>
-  <div class="app">
-    <KnowledgeGraph />
+  <div id="app">
+    <router-view />
   </div>
 </template>
 
 <script setup lang="ts">
-// 路由视图会根据当前路径显示对应的组件
-import KnowledgeGraph from "./components/KnowledgeGraph.vue";
+// App.vue
 </script>
 
 <style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family: Arial, sans-serif;
-  background-color: #f5f5f5;
-}
-
-.app {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+#app {
+  font-family: Avenir, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: #2c3e50;
 }
 </style>

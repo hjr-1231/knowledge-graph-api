@@ -1,4 +1,4 @@
-package com.example.knowledgegraphapi;
+package com.example.knowledgegraphapi.controller;
 
 import com.example.knowledgegraphapi.service.OperationService;
 import org.springframework.beans.factory.annotation.Autowired;

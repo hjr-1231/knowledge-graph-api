@@ -1,4 +1,4 @@
-package com.example.knowledgegraphapi;
+package com.example.knowledgegraphapi.controller;
 
 import com.example.knowledgegraphapi.service.GraphService;
 import com.example.knowledgegraphapi.service.NodeService;

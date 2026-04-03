@@ -16,16 +16,47 @@
             {{ currentProject ? currentProject.name : '我的知识图谱' }}
           </h1>
         </div>
-        <ControlPanel
-            @reset-view="resetView"
-            @filter-by-level="filterByLevel"
-            @search-nodes="searchNodes"
-            @export-graph="showExportModal = true"
-            @add-node="showAddNodeModal = true"
-            @add-relation="showAddRelationModal = true"
-            @undo="undo"
-            @redo="redo"
-        />
+        <div class="header-actions">
+          <ControlPanel
+              @reset-view="resetView"
+              @filter-by-level="filterByLevel"
+              @search-nodes="searchNodes"
+              @export-graph="showExportModal = true"
+              @add-node="showAddNodeModal = true"
+              @add-relation="showAddRelationModal = true"
+              @undo="undo"
+              @redo="redo"
+          />
+          <div class="user-profile">
+            <button class="user-avatar" @click="toggleUserMenu">
+              <span class="avatar-icon">👤</span>
+            </button>
+            <div v-if="showUserMenu" class="user-menu">
+              <div class="menu-header">
+                <div class="menu-avatar">👤</div>
+                <div class="menu-username">{{ authStore.currentUser?.username }}</div>
+              </div>
+              <div class="menu-divider"></div>
+              <button class="menu-item" @click="showUserInfo">
+                <span class="menu-icon">ℹ️</span>
+                <span>查看个人信息</span>
+              </button>
+              <button class="menu-item" @click="changePassword">
+                <span class="menu-icon">🔒</span>
+                <span>更改密码</span>
+              </button>
+              <button class="menu-item" @click="changeAvatar">
+                <span class="menu-icon">🖼️</span>
+                <span>更换头像</span>
+              </button>
+              <div class="menu-divider"></div>
+              <button class="menu-item logout-item" @click="logout">
+                <span class="menu-icon">🚪</span>
+                <span>退出登录</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- 节点信息面板 -->
@@ -258,8 +289,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted, computed } from 'vue';
 import axios from 'axios';
+import { useRouter } from 'vue-router';
+import { useAuthStore } from '../stores/authStore';
 import ProjectSidebar from './ProjectSidebar.vue';
 import GraphCanvas from './GraphCanvas.vue';
 import ControlPanel from './ControlPanel.vue';
@@ -268,6 +301,9 @@ import AddRelationModal from './AddRelationModal.vue';
 import ExportModal from './ExportModal.vue';
 
 const graphCanvasRef = ref<any>(null);
+const router = useRouter();
+const authStore = useAuthStore();
+const showUserMenu = ref(false);
 
 // 状态管理
 const currentProject = ref<any>(null);
@@ -758,6 +794,50 @@ const redo = async () => {
   }
 };
 
+// 退出登录
+const logout = async () => {
+  try {
+    await authStore.logout();
+    router.push('/login');
+  } catch (error) {
+    console.error('退出登录失败:', error);
+  }
+};
+
+// 切换用户菜单
+const toggleUserMenu = () => {
+  showUserMenu.value = !showUserMenu.value;
+};
+
+// 显示用户信息
+const showUserInfo = () => {
+  showUserMenu.value = false;
+  // 这里可以实现显示用户信息的逻辑，比如打开一个模态框
+  alert(`用户信息:\n用户名: ${authStore.currentUser?.username}\n邮箱: ${authStore.currentUser?.email}`);
+};
+
+// 更改密码
+const changePassword = () => {
+  showUserMenu.value = false;
+  // 这里可以实现更改密码的逻辑，比如打开一个模态框
+  alert('更改密码功能开发中');
+};
+
+// 更换头像
+const changeAvatar = () => {
+  showUserMenu.value = false;
+  // 这里可以实现更换头像的逻辑，比如打开文件选择器
+  alert('更换头像功能开发中');
+};
+
+// 处理点击页面其他地方的事件
+const handleClickOutside = (event: MouseEvent) => {
+  const userProfile = document.querySelector('.user-profile');
+  if (userProfile && !userProfile.contains(event.target as Node)) {
+    showUserMenu.value = false;
+  }
+};
+
 // 初始加载
 onMounted(() => {
   // 加载项目列表
@@ -782,6 +862,14 @@ onMounted(() => {
         console.error('加载项目失败:', error);
         currentProject.value = null;
       });
+
+  // 添加点击事件监听器，点击页面其他地方关闭下拉菜单
+  document.addEventListener('click', handleClickOutside);
+});
+
+// 组件卸载时移除事件监听器
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside);
 });
 </script>
 
@@ -814,6 +902,117 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  position: relative;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.user-profile {
+  position: relative;
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: white;
+  font-size: 20px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.user-avatar:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.5);
+  transform: scale(1.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.avatar-icon {
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-header {
+  padding: 16px;
+  text-align: center;
+}
+
+.menu-avatar {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+
+.menu-username {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+.username {
+  font-weight: 500;
+}
+
+.user-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 8px;
+  background-color: white;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  width: 200px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+  color: #333;
+}
+
+.menu-item:hover {
+  background-color: #f5f5f5;
+}
+
+.menu-icon {
+  font-size: 16px;
+}
+
+.menu-divider {
+  height: 1px;
+  background-color: #e0e0e0;
+  margin: 4px 0;
+}
+
+.logout-item {
+  color: #f44336;
+}
+
+.logout-item:hover {
+  background-color: #fef0f0;
 }
 
 .title-section {

@@ -16,6 +16,7 @@ public class User {
     private Long id;
 
     private String username;
+    @Column(length = 255)
     private String password;
     private String email;
 

@@ -3,6 +3,7 @@ package com.example.knowledgegraphapi.service;
 import com.example.knowledgegraphapi.entity.Project;
 import com.example.knowledgegraphapi.entity.Node;
 import com.example.knowledgegraphapi.entity.Edge;
+import com.example.knowledgegraphapi.entity.User;
 import com.example.knowledgegraphapi.repository.ProjectRepository;
 import com.example.knowledgegraphapi.repository.NodeRepository;
 import com.example.knowledgegraphapi.repository.EdgeRepository;
@@ -63,7 +64,7 @@ public class ProjectService {
         projectIdGenerator = new AtomicLong(maxId);
     }
 
-    public Map<String, Object> createProject(String name, String description) {
+    public Map<String, Object> createProject(String name, String description, Long userId) {
         Map<String, Object> result = new HashMap<>();
         String projectId = String.valueOf(projectIdGenerator.incrementAndGet());
         Map<String, Object> newProject = new HashMap<>();
@@ -81,6 +82,12 @@ public class ProjectService {
             project.setName(name);
             project.setDescription(description);
             project.setNodeCount(0);
+            // 设置项目的用户
+            if (userId != null) {
+                User user = new User();
+                user.setId(userId);
+                project.setUser(user);
+            }
             projectRepository.save(project);
         } catch (Exception e) {
             e.printStackTrace();
@@ -92,6 +99,36 @@ public class ProjectService {
         result.put("success", true);
         result.put("message", "项目创建成功");
         return result;
+    }
+
+    /**
+     * 根据用户ID获取项目
+     * @param userId 用户ID
+     * @return 项目列表
+     */
+    public String getUserProjects(Long userId) {
+        try {
+            List<Project> projects = projectRepository.findByUserId(userId);
+            List<Map<String, Object>> projectList = new ArrayList<>();
+            
+            for (Project project : projects) {
+                Map<String, Object> projectMap = new HashMap<>();
+                projectMap.put("id", project.getProjectId());
+                projectMap.put("name", project.getName());
+                projectMap.put("description", project.getDescription());
+                projectMap.put("nodeCount", project.getNodeCount());
+                projectMap.put("createdAt", project.getCreatedAt() != null ? project.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) : null);
+                projectMap.put("updatedAt", project.getUpdatedAt() != null ? project.getUpdatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) : null);
+                projectList.add(projectMap);
+            }
+            
+            // 使用 Jackson 库将对象转换为 JSON 字符串
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            return mapper.writeValueAsString(projectList);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return "[]";
+        }
     }
 
     // 返回所有项目数据

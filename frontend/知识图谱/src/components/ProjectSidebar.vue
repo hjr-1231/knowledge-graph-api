@@ -48,6 +48,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import axios from 'axios';
+import { useAuthStore } from '../stores/authStore';
 
 const props = defineProps<{
   currentProject: any;
@@ -58,12 +59,22 @@ const emit = defineEmits<{
 }>();
 
 const projects = ref<any[]>([]);
+const authStore = useAuthStore();
 
 // 加载项目列表
 const loadProjects = async () => {
   try {
-    const response = await axios.get('http://localhost:8080/api/project');
-    projects.value = response.data;
+    if (authStore.currentUser) {
+      // 已登录用户，获取自己的项目
+      const response = await axios.get('http://localhost:8080/api/project/user', {
+        params: { userId: authStore.currentUser.id }
+      });
+      projects.value = response.data;
+    } else {
+      // 未登录用户，获取所有项目（临时方案，实际应该跳转到登录页面）
+      const response = await axios.get('http://localhost:8080/api/project');
+      projects.value = response.data;
+    }
   } catch (error) {
     console.error('加载项目失败:', error);
   }
@@ -74,19 +85,29 @@ const createProject = () => {
   const projectName = prompt('请输入项目名称:');
   if (projectName && projectName.trim()) {
     const projectDescription = prompt('请输入项目备注:') || '';
-    axios.post('http://localhost:8080/api/project', {
+    // 使用any类型来避免TypeScript类型检查错误
+    const projectData: any = {
       name: projectName,
       description: projectDescription
-    }).then(response => {
-      if (response.data.success) {
-        loadProjects();
-      } else {
-        alert(response.data.message);
-      }
-    }).catch(error => {
-      console.error('创建项目失败:', error);
-      alert('创建项目失败，请重试');
-    });
+    };
+    
+    // 如果用户已登录，添加用户ID
+    if (authStore.currentUser) {
+      projectData.userId = authStore.currentUser.id;
+    }
+    
+    axios.post('http://localhost:8080/api/project/create', projectData)
+      .then(response => {
+        if (response.data.success) {
+          loadProjects();
+        } else {
+          alert(response.data.message);
+        }
+      })
+      .catch(error => {
+        console.error('创建项目失败:', error);
+        alert('创建项目失败，请重试');
+      });
   }
 };
 
@@ -100,7 +121,8 @@ const editProject = (project: any) => {
   const newName = prompt('请输入新的项目名称:', project.name);
   if (newName && newName.trim()) {
     const newDescription = prompt('请输入项目备注:', project.description || '') || '';
-    axios.put(`http://localhost:8080/api/project/${project.id}`, {
+    axios.post('http://localhost:8080/api/project/update', {
+      projectId: project.id,
       name: newName,
       description: newDescription
     }).then(response => {
@@ -119,7 +141,9 @@ const editProject = (project: any) => {
 // 删除项目
 const deleteProject = (projectId: string) => {
   if (confirm('确定要删除这个项目吗？')) {
-    axios.delete(`http://localhost:8080/api/project/${projectId}`)
+    axios.delete('http://localhost:8080/api/project/delete', {
+      params: { projectId }
+    })
         .then(response => {
           if (response.data.success) {
             loadProjects();
