@@ -9,4 +9,6 @@ import java.util.List;
 public interface OperationHistoryRepository extends JpaRepository<OperationHistory, Long> {
     List<OperationHistory> findByProjectIdOrderByCreatedAtDesc(String projectId);
     void deleteByProjectId(String projectId);
+    List<OperationHistory> findByProject_ProjectId(String projectId);
+    void deleteByProject_ProjectId(String projectId);
 }

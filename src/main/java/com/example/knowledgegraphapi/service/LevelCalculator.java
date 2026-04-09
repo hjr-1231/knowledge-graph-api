@@ -3,14 +3,15 @@ package com.example.knowledgegraphapi.service;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 public class LevelCalculator {
 
     // 计算节点层级
     public void calculateLevels(List<Map<String, Object>> nodes, List<Map<String, Object>> edges) {
-        System.out.println("===== 开始计算层级 =====");
-        System.out.println("原始节点数：" + nodes.size() + "，原始边数：" + edges.size());
+        log.info("开始计算层级，节点数：{}，边数：{}", nodes.size(), edges.size());
 
         // 1. 构建节点映射
         Map<String, Map<String, Object>> nodeMap = new HashMap<>();
@@ -32,7 +33,7 @@ public class LevelCalculator {
                 String targetId = edge.get("target").toString(); // 父节点（范围大）
                 containEdges.computeIfAbsent(targetId, k -> new ArrayList<>()).add(sourceId);
                 allChildNodes.add(sourceId); // source 是子节点，有父节点 target
-                System.out.println("找到包含关系：" + sourceId + " → " + targetId);
+                log.debug("找到包含关系：{} → {}", sourceId, targetId);
             }
         }
 
@@ -43,7 +44,7 @@ public class LevelCalculator {
             if (!allChildNodes.contains(nodeId)) {
                 node.put("level", 1); // 根节点层级为 1
                 queue.offer(nodeId);
-                System.out.println("根节点：" + nodeId + "（名称：" + node.get("name") + "），层级设为 1");
+                log.debug("根节点：{}（名称：{}），层级设为 1", nodeId, node.get("name"));
             }
         }
 
@@ -63,16 +64,18 @@ public class LevelCalculator {
                     if (newLevel > (int) childNode.get("level")) {
                         childNode.put("level", newLevel);
                         queue.offer(childId);
-                        System.out.println("更新节点 " + childId + "（名称：" + childNode.get("name") + "）层级为：" + newLevel);
+                        log.debug("更新节点 {}（名称：{}）层级为：{}", childId, childNode.get("name"), newLevel);
                     }
                 }
             }
         }
 
-        System.out.println("===== 层级计算完成 =====");
-        // 打印最终层级结果
-        for (Map<String, Object> node : nodes) {
-            System.out.println("节点 " + node.get("id") + "（" + node.get("name") + "）→ 层级：" + node.get("level"));
+        log.info("层级计算完成");
+        // 打印最终层级结果（仅在调试模式下）
+        if (log.isDebugEnabled()) {
+            for (Map<String, Object> node : nodes) {
+                log.debug("节点 {}（{}）→ 层级：{}", node.get("id"), node.get("name"), node.get("level"));
+            }
         }
     }
 }

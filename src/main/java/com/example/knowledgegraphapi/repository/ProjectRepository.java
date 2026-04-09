@@ -13,5 +13,8 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     Project findByProjectId(String projectId);
 
     // 根据用户ID查询项目
-    List<Project> findByUserId(Long userId);
+    List<Project> findByUser_Id(Long userId);
+
+    // 根据用户名查询项目
+    List<Project> findByUserUsername(String username);
 }

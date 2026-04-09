@@ -20,4 +20,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     
     // 检查邮箱是否存在
     boolean existsByEmail(String email);
+    
+    // 根据用户名删除用户
+    void deleteByUsername(String username);
 }

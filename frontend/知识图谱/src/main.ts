@@ -4,6 +4,7 @@ import App from './App.vue';
 import router from './router';
 import './style.css';
 import axios from 'axios';
+import { useAuthStore } from './stores/authStore';
 
 const app = createApp(App);
 
@@ -16,10 +17,9 @@ app.use(router);
 
 // 设置axios默认配置
 axios.defaults.baseURL = 'http://localhost:8080/api';
-// 从localStorage中获取token
-const token = localStorage.getItem('token');
-if (token) {
-  axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-}
+
+// 初始化authStore
+const authStore = useAuthStore();
+authStore.init();
 
 app.mount('#app');

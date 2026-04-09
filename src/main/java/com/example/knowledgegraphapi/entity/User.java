@@ -2,6 +2,8 @@ package com.example.knowledgegraphapi.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonBackReference;
 
 @Entity
 @Table(name = "users")
@@ -15,14 +17,24 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(length = 20) // 用户名不超过20位
     private String username;
     @Column(length = 255)
     private String password;
     private String email;
+    @Column(length = 11) // 手机号11位
+    private String phone;
+    @Column(length = 1000000) // 存储Base64编码的头像
+    private String avatar;
 
     // 字段放上面
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    // 关联项目
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    @JsonBackReference
+    private List<Project> projects;
 
     // 注解放下面
     @PrePersist
@@ -69,6 +81,22 @@ public class User {
         this.email = email;
     }
 
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public String getAvatar() {
+        return avatar;
+    }
+
+    public void setAvatar(String avatar) {
+        this.avatar = avatar;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -83,5 +111,13 @@ public class User {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public List<Project> getProjects() {
+        return projects;
+    }
+
+    public void setProjects(List<Project> projects) {
+        this.projects = projects;
     }
 }

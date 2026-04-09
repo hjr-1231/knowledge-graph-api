@@ -8,6 +8,7 @@ import com.example.knowledgegraphapi.repository.OperationHistoryRepository;
 import com.example.knowledgegraphapi.repository.NodeRepository;
 import com.example.knowledgegraphapi.repository.EdgeRepository;
 import com.example.knowledgegraphapi.repository.ProjectRepository;
+import com.example.knowledgegraphapi.service.CacheKeyManager;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,8 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 public class OperationService {
 
     @Autowired
@@ -42,10 +45,6 @@ public class OperationService {
     private GraphService graphService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    // Redis键前缀
-    private static final String OPERATION_HISTORY_PREFIX = "operation:history:";
-    private static final String OPERATION_REDO_PREFIX = "operation:redo:";
 
     // 操作历史最大长度
     private static final int MAX_OPERATION_HISTORY_SIZE = 100;
@@ -78,20 +77,19 @@ public class OperationService {
             operationHistoryRepository.save(history);
 
             // 保存到Redis
-            String historyKey = OPERATION_HISTORY_PREFIX + projectId;
+            String historyKey = CacheKeyManager.getOperationHistoryKey(projectId);
             redisService.lpush(historyKey, (Object) dataJson);
 
             // 限制操作历史的大小
             redisService.ltrim(historyKey, 0, MAX_OPERATION_HISTORY_SIZE - 1);
 
             // 清空重做历史
-            String redoKey = OPERATION_REDO_PREFIX + projectId;
+            String redoKey = CacheKeyManager.getOperationRedoKey(projectId);
             redisService.delete(redoKey);
 
-            System.out.println("【OperationService】记录操作历史：类型=" + operationType + "，项目ID=" + projectId);
+            log.info("记录操作历史：类型={}，项目ID={}", operationType, projectId);
         } catch (JsonProcessingException e) {
-            e.printStackTrace();
-            System.out.println("【OperationService】序列化操作数据失败：" + e.getMessage());
+            log.error("序列化操作数据失败：{}", e.getMessage(), e);
         }
     }
 
@@ -104,7 +102,7 @@ public class OperationService {
     public Map<String, Object> undo(String projectId) {
         try {
             // 从Redis获取操作历史（使用lpop获取最近的操作）
-            String historyKey = OPERATION_HISTORY_PREFIX + projectId;
+            String historyKey = CacheKeyManager.getOperationHistoryKey(projectId);
             String operationDataJson = redisService.lpop(historyKey);
 
             if (operationDataJson == null) {
@@ -127,7 +125,7 @@ public class OperationService {
 
             if (success) {
                 // 将操作添加到重做历史
-                String redoKey = OPERATION_REDO_PREFIX + projectId;
+                String redoKey = CacheKeyManager.getOperationRedoKey(projectId);
                 redisService.lpush(redoKey, (Object) operationDataJson);
 
                 // 清除相关缓存
@@ -138,7 +136,7 @@ public class OperationService {
                 return Map.of("success", false, "message", "撤销操作失败");
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("撤销操作失败：{}", e.getMessage(), e);
             return Map.of("success", false, "message", "撤销操作失败：" + e.getMessage());
         }
     }
@@ -152,7 +150,7 @@ public class OperationService {
     public Map<String, Object> redo(String projectId) {
         try {
             // 从Redis获取重做历史（使用lpop获取最近的操作）
-            String redoKey = OPERATION_REDO_PREFIX + projectId;
+            String redoKey = CacheKeyManager.getOperationRedoKey(projectId);
             String operationDataJson = redisService.lpop(redoKey);
 
             if (operationDataJson == null) {
@@ -168,7 +166,7 @@ public class OperationService {
 
             if (success) {
                 // 将操作添加回操作历史
-                String historyKey = OPERATION_HISTORY_PREFIX + projectId;
+                String historyKey = CacheKeyManager.getOperationHistoryKey(projectId);
                 redisService.lpush(historyKey, (Object) operationDataJson);
 
                 // 清除相关缓存
@@ -179,7 +177,7 @@ public class OperationService {
                 return Map.of("success", false, "message", "重做操作失败");
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("重做操作失败：{}", e.getMessage(), e);
             return Map.of("success", false, "message", "重做操作失败：" + e.getMessage());
         }
     }
@@ -471,11 +469,11 @@ public class OperationService {
         operationHistoryRepository.deleteByProjectId(projectId);
 
         // 清空Redis中的操作历史
-        String historyKey = OPERATION_HISTORY_PREFIX + projectId;
-        String redoKey = OPERATION_REDO_PREFIX + projectId;
+        String historyKey = CacheKeyManager.getOperationHistoryKey(projectId);
+        String redoKey = CacheKeyManager.getOperationRedoKey(projectId);
         redisService.delete(historyKey);
         redisService.delete(redoKey);
 
-        System.out.println("【OperationService】清空操作历史：项目ID=" + projectId);
+        log.info("清空操作历史：项目ID={}", projectId);
     }
 }

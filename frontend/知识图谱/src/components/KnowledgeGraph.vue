@@ -13,7 +13,7 @@
       <div class="header">
         <div class="title-section">
           <h1 class="graph-title">
-            {{ currentProject ? currentProject.name : '我的知识图谱' }}
+            {{ projectLoading ? '加载中...' : (currentProject ? currentProject.name : '我的知识图谱') }}
           </h1>
         </div>
         <div class="header-actions">
@@ -29,12 +29,17 @@
           />
           <div class="user-profile">
             <button class="user-avatar" @click="toggleUserMenu">
-              <span class="avatar-icon">👤</span>
+              <img v-if="userAvatar" :src="userAvatar" class="avatar-image" alt="用户头像">
+              <span v-else class="avatar-icon">👤</span>
             </button>
+            <input type="file" ref="fileInput" class="file-input" accept="image/*" @change="handleFileChange">
             <div v-if="showUserMenu" class="user-menu">
               <div class="menu-header">
-                <div class="menu-avatar">👤</div>
-                <div class="menu-username">{{ authStore.currentUser?.username }}</div>
+                <div class="menu-avatar-container">
+                  <img v-if="userAvatar" :src="userAvatar" class="menu-avatar-image" alt="用户头像">
+                  <div v-else class="menu-avatar">👤</div>
+                </div>
+                <div class="menu-username">{{ authStore.currentUser?.username || '未登录' }}</div>
               </div>
               <div class="menu-divider"></div>
               <button class="menu-item" @click="showUserInfo">
@@ -50,6 +55,10 @@
                 <span>更换头像</span>
               </button>
               <div class="menu-divider"></div>
+              <button class="menu-item danger-item" @click="confirmDeleteAccount">
+                <span class="menu-icon">🗑️</span>
+                <span>注销账号</span>
+              </button>
               <button class="menu-item logout-item" @click="logout">
                 <span class="menu-icon">🚪</span>
                 <span>退出登录</span>
@@ -105,7 +114,7 @@
                 <button class="action-button edit-node-button" @click="startEditNode">
                   修改节点
                 </button>
-                <button class="action-button delete-button" @click="deleteNode(selectedNode?.id)">
+                <button class="action-button delete-button" @click="openDeleteNodeModal(selectedNode?.id)">
                   删除节点
                 </button>
               </div>
@@ -142,7 +151,7 @@
       <!-- 添加节点模态框 -->
       <AddNodeModal
           v-if="showAddNodeModal"
-          :project-id="currentProject?.id"
+          :projectId="currentProject?.id"
           @close="showAddNodeModal = false"
           @node-added="handleNodeAdded"
       />
@@ -235,6 +244,26 @@
         </div>
       </div>
 
+      <!-- 删除节点模态框 -->
+      <div v-if="showDeleteNodeModal" class="modal-overlay" @click="cancelDeleteNode">
+        <div class="modal-content delete-modal" @click.stop>
+          <div class="modal-header">
+            <h2>删除节点</h2>
+            <button class="close-button" @click="cancelDeleteNode">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="delete-confirm">
+              <h3>确定要删除这个节点吗？</h3>
+              <p class="delete-note">删除后将无法恢复，与该节点相关的所有关系也会被删除。</p>
+            </div>
+            <div class="form-actions">
+              <button class="action-button cancel-button" @click="cancelDeleteNode">取消</button>
+              <button class="action-button delete-button" @click="confirmDeleteNode">确认删除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 创建子节点模态框 -->
       <div v-if="showAddNodeWithRelationModal" class="modal-overlay" @click="showAddNodeWithRelationModal = false">
         <div class="modal-content" @click.stop>
@@ -284,12 +313,146 @@
           </div>
         </div>
       </div>
+
+      <!-- 更换头像模态框 -->
+      <div v-if="showAvatarModal" class="modal-overlay" @click="cancelChangeAvatar">
+        <div class="modal-content" @click.stop>
+          <div class="modal-header">
+            <h2>更换头像</h2>
+            <button class="close-button" @click="cancelChangeAvatar">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="avatar-preview">
+              <img v-if="selectedImage" :src="selectedImage" class="preview-image" alt="预览头像">
+              <div v-else class="preview-placeholder">请选择图片</div>
+            </div>
+            <div class="form-actions">
+              <button class="action-button cancel-button" @click="cancelChangeAvatar">取消</button>
+              <button class="action-button save-button" @click="confirmChangeAvatar">确认更换</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 用户信息模态框 -->
+      <div v-if="showUserInfoModal" class="modal-overlay" @click="showUserInfoModal = false">
+        <div class="modal-content" @click.stop>
+          <div class="modal-header">
+            <h2>个人信息</h2>
+            <button class="close-button" @click="showUserInfoModal = false">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="user-info-container">
+              <div class="user-info-avatar" @click="viewAvatar">
+                <img v-if="userAvatar" :src="userAvatar" class="info-avatar-image" alt="用户头像">
+                <div v-else class="info-avatar-placeholder">👤</div>
+                <div class="avatar-view-hint">点击查看大图</div>
+              </div>
+              <div class="user-info-details">
+                <div class="info-item">
+                  <label>用户名:</label>
+                  <span>{{ authStore.currentUser?.username || '未登录' }}</span>
+                </div>
+                <div class="info-item">
+                  <label>邮箱:</label>
+                  <span>{{ authStore.currentUser?.email || '未设置' }}</span>
+                </div>
+                <div class="info-item">
+                  <label>手机号:</label>
+                  <span>{{ formatPhoneNumber(authStore.currentUser?.phone) }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="action-button save-button" @click="showUserInfoModal = false">关闭</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 头像查看模态框 -->
+      <div v-if="showAvatarViewModal" class="modal-overlay" @click="closeAvatarView">
+        <div class="modal-content avatar-view-modal" @click.stop>
+          <div class="modal-header">
+            <h2>查看头像</h2>
+            <button class="close-button" @click="closeAvatarView">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="avatar-view-container">
+              <img v-if="currentAvatar" :src="currentAvatar" class="avatar-view-image" alt="用户头像">
+              <div v-else class="avatar-view-placeholder">无头像</div>
+            </div>
+            <div class="form-actions">
+              <button class="action-button save-button" @click="closeAvatarView">关闭</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 注销账号确认模态框 -->
+      <div v-if="showDeleteAccountModal" class="modal-overlay" @click="cancelDeleteAccount">
+        <div class="modal-content delete-account-modal" @click.stop>
+          <div class="modal-header">
+            <h2>注销账号</h2>
+            <button class="close-button" @click="cancelDeleteAccount">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="delete-account-warning">
+              <div class="warning-content">
+                <h3>确认注销账号</h3>
+                <p class="warning-text">您确定要注销您的账号吗？此操作不可恢复，所有数据将被永久删除，包括：</p>
+                <ul class="warning-list">
+                  <li>您的用户信息</li>
+                  <li>所有项目数据</li>
+                  <li>所有节点和关系</li>
+                  <li>操作历史记录</li>
+                </ul>
+                <p class="danger-text">请谨慎操作，此操作无法撤销！</p>
+              </div>
+            </div>
+            <div class="form-actions delete-actions">
+              <button class="action-button cancel-button" @click="cancelDeleteAccount">取消</button>
+              <button class="action-button danger-button" @click="confirmDeleteAccountAction">确认注销</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 修改密码模态框 -->
+      <div v-if="showChangePasswordModal" class="modal-overlay">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2>修改密码</h2>
+            <button class="close-button" @click="cancelChangePassword">×</button>
+          </div>
+          <div class="modal-body">
+            <div v-if="changePasswordError" class="error-message">{{ changePasswordError }}</div>
+            <div v-if="changePasswordSuccess" class="success-message">{{ changePasswordSuccess }}</div>
+            <div class="form-group">
+              <label for="old-password">旧密码</label>
+              <input type="password" id="old-password" v-model="oldPassword" placeholder="请输入旧密码" class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="new-password">新密码</label>
+              <input type="password" id="new-password" v-model="newPassword" placeholder="请输入新密码（8-15位，包含大小写字母和数字）" class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="confirm-password">确认新密码</label>
+              <input type="password" id="confirm-password" v-model="confirmPassword" placeholder="请再次输入新密码" class="form-input">
+            </div>
+            <div class="form-actions">
+              <button class="action-button cancel-button" @click="cancelChangePassword">取消</button>
+              <button class="action-button save-button" @click="confirmChangePassword">确认修改</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/authStore';
@@ -315,7 +478,9 @@ const showAddNodeModal = ref(false);
 const showAddRelationModal = ref(false);
 const showExportModal = ref(false);
 const showEditRelationsModal = ref(false); // 修改关系模态框
+const showDeleteNodeModal = ref(false); // 删除节点模态框
 const loading = ref(false);
+const projectLoading = ref(true); // 项目加载状态
 const error = ref('');
 const isEditingNode = ref(false); // 节点编辑状态
 const editNodeName = ref(''); // 编辑节点名称
@@ -329,6 +494,68 @@ const newParentNode = ref({
   name: '',
   relation: '包含'
 });
+
+// 头像相关
+// 优先从localStorage加载用户信息，避免刷新时头像闪烁
+const loadInitialAvatar = () => {
+  try {
+    const storedUserInfo = localStorage.getItem('userInfo');
+    if (storedUserInfo) {
+      const userInfo = JSON.parse(storedUserInfo);
+      return userInfo.avatar || null;
+    }
+  } catch (error) {
+    console.error('解析localStorage用户信息失败:', error);
+  }
+  return authStore.currentUser?.avatar || null;
+};
+
+const userAvatar = ref<string | null>(loadInitialAvatar());
+const showAvatarModal = ref(false);
+const fileInput = ref<HTMLInputElement | null>(null);
+const selectedImage = ref<string | null>(null);
+
+// 格式化手机号
+const formatPhoneNumber = (phone: any) => {
+  if (!phone || typeof phone !== 'string' || phone.length < 7) {
+    return '未设置';
+  }
+  return phone.substring(0, 3) + '****' + phone.substring(7);
+};
+
+
+
+// 用户信息模态框
+const showUserInfoModal = ref(false);
+const showAvatarViewModal = ref(false);
+const showDeleteAccountModal = ref(false);
+const showChangePasswordModal = ref(false);
+const currentAvatar = ref<string | null>(null);
+
+// 修改密码相关
+const oldPassword = ref('');
+const newPassword = ref('');
+const confirmPassword = ref('');
+const changePasswordError = ref('');
+const changePasswordSuccess = ref('');
+
+// 显示用户信息
+const showUserInfo = () => {
+  showUserMenu.value = false;
+  showUserInfoModal.value = true;
+};
+
+// 查看头像
+const viewAvatar = () => {
+  currentAvatar.value = userAvatar.value;
+  showAvatarViewModal.value = true;
+};
+
+// 关闭头像查看
+const closeAvatarView = () => {
+  showAvatarViewModal.value = false;
+  currentAvatar.value = null;
+};
 
 // 新关系数据
 const newRelation = ref<{ targetId: string; relation: string }>({
@@ -419,7 +646,6 @@ const loadGraphData = async () => {
 
 
     // 注释掉更新项目时间的代码，避免覆盖操作历史
-    /*
     if (projectId) {
       try {
         const updateResponse = await axios.put(`http://localhost:8080/api/project/${projectId}`, {
@@ -450,7 +676,6 @@ const loadGraphData = async () => {
         console.error('更新项目时间失败:', updateError);
       }
     }
-    */
   } catch (err: any) {
     console.error('加载图谱数据失败:', err);
     error.value = '加载图谱数据失败: ' + (err.message || '未知错误');
@@ -489,22 +714,32 @@ const handleRelationAdded = () => {
   showAddRelationModal.value = false;
 };
 
-// 处理节点删除
-const deleteNode = async (nodeId: string | undefined) => {
+// 打开删除节点模态框
+const openDeleteNodeModal = (nodeId: string | undefined) => {
   if (!nodeId) return;
+  showDeleteNodeModal.value = true;
+};
 
-  if (!confirm('确定要删除这个节点吗？')) {
-    return;
-  }
+// 取消删除节点
+const cancelDeleteNode = () => {
+  showDeleteNodeModal.value = false;
+};
+
+// 确认删除节点
+const confirmDeleteNode = async () => {
+  if (!selectedNode.value?.id) return;
 
   try {
     const projectId = currentProject.value?.id;
-    const deleteResponse = await axios.delete(`http://localhost:8080/api/node/${nodeId}`, {
+    const deleteResponse = await axios.delete(`http://localhost:8080/api/node/${selectedNode.value.id}`, {
       params: { projectId } // 传递项目ID
     });
     if (deleteResponse.data.success) {
-
+      // 关闭模态框
+      showDeleteNodeModal.value = false;
+      // 重新加载数据
       loadGraphData();
+      // 清除选中状态
       selectedNode.value = null;
     } else {
       alert(deleteResponse.data.message);
@@ -514,6 +749,8 @@ const deleteNode = async (nodeId: string | undefined) => {
     alert('删除节点失败，请重试');
   }
 };
+
+
 
 // 开始编辑节点
 const startEditNode = () => {
@@ -576,11 +813,10 @@ const createChildNode = async () => {
     }
     
     // 2. 建立与父节点的关系
-    // 注意：后端在addEdgeToMockData中会调换source和target，所以这里需要传递正确的参数
-    // 传递子节点作为source，父节点作为target，这样后端调换后会变成父节点指向子节点
+    // 传递父节点作为source，子节点作为target，这样箭头会从父节点指向子节点
     const addRelationResponse = await axios.post('http://localhost:8080/api/relation', {
-      source: addNodeResponse.data.id, // 子节点（使用实际生成的节点ID）
-      target: selectedNode.value?.id, // 父节点
+      source: selectedNode.value?.id, // 父节点
+      target: addNodeResponse.data.id, // 子节点（使用实际生成的节点ID）
       relation: newChildNode.value.relation.trim(),
       projectId: projectId
     });
@@ -624,11 +860,10 @@ const createParentNode = async () => {
     }
     
     // 2. 建立与子节点的关系
-    // 注意：后端在addEdgeToMockData中会调换source和target，所以这里需要传递正确的参数
-    // 传递原节点作为source，新父节点作为target，这样后端调换后会变成父节点指向子节点
+    // 传递新父节点作为source，原节点作为target，这样箭头会从父节点指向子节点
     const addRelationResponse = await axios.post('http://localhost:8080/api/relation', {
-      source: selectedNode.value?.id, // 原节点（子节点）
-      target: addNodeResponse.data.id, // 新父节点（使用实际生成的节点ID）
+      source: addNodeResponse.data.id, // 新父节点（使用实际生成的节点ID）
+      target: selectedNode.value?.id, // 原节点（子节点）
       relation: newParentNode.value.relation.trim(),
       projectId: projectId
     });
@@ -804,30 +1039,150 @@ const logout = async () => {
   }
 };
 
+// 打开注销账号确认模态框
+const confirmDeleteAccount = () => {
+  showUserMenu.value = false;
+  showDeleteAccountModal.value = true;
+};
+
+// 取消注销账号
+const cancelDeleteAccount = () => {
+  showDeleteAccountModal.value = false;
+};
+
+// 确认注销账号操作
+const confirmDeleteAccountAction = async () => {
+  try {
+    await authStore.deleteAccount();
+    router.push('/login');
+  } catch (error: any) {
+    console.error('注销账号失败:', error);
+    alert('注销账号失败: ' + (error.message || '未知错误'));
+  } finally {
+    showDeleteAccountModal.value = false;
+  }
+};
+
 // 切换用户菜单
 const toggleUserMenu = () => {
   showUserMenu.value = !showUserMenu.value;
 };
 
-// 显示用户信息
-const showUserInfo = () => {
-  showUserMenu.value = false;
-  // 这里可以实现显示用户信息的逻辑，比如打开一个模态框
-  alert(`用户信息:\n用户名: ${authStore.currentUser?.username}\n邮箱: ${authStore.currentUser?.email}`);
-};
-
 // 更改密码
 const changePassword = () => {
   showUserMenu.value = false;
-  // 这里可以实现更改密码的逻辑，比如打开一个模态框
-  alert('更改密码功能开发中');
+  // 重置表单
+  oldPassword.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  changePasswordError.value = '';
+  changePasswordSuccess.value = '';
+  // 打开修改密码模态框
+  showChangePasswordModal.value = true;
+};
+
+// 确认修改密码
+const confirmChangePassword = async () => {
+  // 表单验证
+  if (!oldPassword.value) {
+    changePasswordError.value = '请输入旧密码';
+    return;
+  }
+  if (!newPassword.value) {
+    changePasswordError.value = '请输入新密码';
+    return;
+  }
+  if (newPassword.value.length < 8 || newPassword.value.length > 15) {
+    changePasswordError.value = '新密码长度必须在8-15位之间';
+    return;
+  }
+  if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(newPassword.value)) {
+    changePasswordError.value = '新密码必须包含大小写字母和数字';
+    return;
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    changePasswordError.value = '两次输入的密码不一致';
+    return;
+  }
+  
+  try {
+    await authStore.changePassword(oldPassword.value, newPassword.value);
+    changePasswordSuccess.value = '密码修改成功';
+    // 3秒后关闭模态框
+    setTimeout(() => {
+      showChangePasswordModal.value = false;
+    }, 3000);
+  } catch (error: any) {
+    changePasswordError.value = error.message || '密码修改失败';
+  }
+};
+
+// 取消修改密码
+const cancelChangePassword = () => {
+  showChangePasswordModal.value = false;
+  // 重置表单
+  oldPassword.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  changePasswordError.value = '';
+  changePasswordSuccess.value = '';
 };
 
 // 更换头像
 const changeAvatar = () => {
   showUserMenu.value = false;
-  // 这里可以实现更换头像的逻辑，比如打开文件选择器
-  alert('更换头像功能开发中');
+  // 触发文件输入框的点击
+  fileInput.value?.click();
+};
+
+// 处理文件选择
+const handleFileChange = (event: Event) => {
+  const target = event.target as HTMLInputElement;
+  if (target.files && target.files[0]) {
+    const file = target.files[0];
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      selectedImage.value = e.target?.result as string;
+      showAvatarModal.value = true;
+    };
+    reader.readAsDataURL(file);
+  }
+};
+
+// 确认更换头像
+const confirmChangeAvatar = async () => {
+  // 上传头像到后端
+  if (selectedImage.value) {
+    try {
+      await axios.post('http://localhost:8080/api/auth/avatar', {
+        avatar: selectedImage.value
+      });
+      // 更新本地状态
+      userAvatar.value = selectedImage.value;
+      // 更新authStore中的用户信息
+      if (authStore.currentUser) {
+        authStore.currentUser.avatar = selectedImage.value;
+      }
+    } catch (error) {
+      console.error('上传头像失败', error);
+      alert('上传头像失败');
+    }
+  }
+  showAvatarModal.value = false;
+  // 重置文件输入
+  if (fileInput.value) {
+    fileInput.value.value = '';
+  }
+};
+
+// 取消更换头像
+const cancelChangeAvatar = () => {
+  showAvatarModal.value = false;
+  selectedImage.value = null;
+  // 重置文件输入
+  if (fileInput.value) {
+    fileInput.value.value = '';
+  }
 };
 
 // 处理点击页面其他地方的事件
@@ -841,8 +1196,11 @@ const handleClickOutside = (event: MouseEvent) => {
 // 初始加载
 onMounted(() => {
   // 加载项目列表
-  axios.get('http://localhost:8080/api/project')
-      .then((projectResponse: any) => {
+  const loadUserProjects = async () => {
+    projectLoading.value = true;
+    try {
+      if (authStore.currentUser && authStore.currentUser.id) {
+        const projectResponse = await axios.get(`http://localhost:8080/api/project/user?userId=${Number(authStore.currentUser.id)}`);
         const projects = projectResponse.data;
         
         if (projects && projects.length > 0) {
@@ -851,21 +1209,65 @@ onMounted(() => {
           console.log('使用项目:', targetProject.name);
           currentProject.value = targetProject;
           // 加载图谱数据
-          loadGraphData();
+          await loadGraphData();
         } else {
           // 如果没有项目，不自动创建，让用户手动创建
           console.log('没有项目，请手动创建');
           currentProject.value = null;
         }
-      })
-      .catch((error: any) => {
-        console.error('加载项目失败:', error);
+      } else {
+        console.log('用户未登录或用户ID不存在');
         currentProject.value = null;
-      });
+      }
+    } catch (error: any) {
+      console.error('加载项目失败:', error);
+      currentProject.value = null;
+    } finally {
+      projectLoading.value = false;
+    }
+  };
+
+  // 等待authStore初始化完成后再加载项目
+  setTimeout(() => {
+    loadUserProjects();
+  }, 100);
 
   // 添加点击事件监听器，点击页面其他地方关闭下拉菜单
   document.addEventListener('click', handleClickOutside);
 });
+
+// 监听用户信息变化，更新头像和项目列表
+watch(() => authStore.currentUser, async (newUser) => {
+  if (newUser) {
+    userAvatar.value = newUser.avatar || null;
+    // 用户信息变化时重新加载项目列表
+    projectLoading.value = true;
+    try {
+      if (newUser.id) {
+        const projectResponse = await axios.get(`http://localhost:8080/api/project/user?userId=${Number(newUser.id)}`);
+        const projects = projectResponse.data;
+        
+        if (projects && projects.length > 0) {
+          // 使用第一个项目
+          const targetProject = projects[0];
+          console.log('使用项目:', targetProject.name);
+          currentProject.value = targetProject;
+          // 加载图谱数据
+          await loadGraphData();
+        } else {
+          // 如果没有项目，不自动创建，让用户手动创建
+          console.log('没有项目，请手动创建');
+          currentProject.value = null;
+        }
+      }
+    } catch (error: any) {
+      console.error('加载项目失败:', error);
+      currentProject.value = null;
+    } finally {
+      projectLoading.value = false;
+    }
+  }
+}, { deep: true });
 
 // 组件卸载时移除事件监听器
 onUnmounted(() => {
@@ -874,6 +1276,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+
 /* 样式部分保持不变 */
 .knowledge-graph {
   width: 100vw;
@@ -929,13 +1332,295 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: 0;
+  overflow: hidden;
+  outline: none;
+}
+
+.user-avatar:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+.avatar-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.file-input {
+  display: none;
+}
+
+.menu-avatar-image {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 50%;
+  margin-bottom: 8px;
+}
+
+.avatar-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 20px;
+  min-height: 200px;
+  border: 2px dashed #ddd;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.preview-image {
+  max-width: 100%;
+  max-height: 200px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.preview-placeholder {
+  color: #999;
+  font-size: 16px;
+}
+
+.user-info-container {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 30px;
+  padding: 20px;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+}
+
+.user-info-avatar {
+  width: 100px;
+  height: 100px;
+  border: 2px solid #667eea;
+  border-radius: 50%;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.3s ease;
+}
+
+.user-info-avatar:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.avatar-view-hint {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: white;
+  font-size: 12px;
+  text-align: center;
+  padding: 4px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.user-info-avatar:hover .avatar-view-hint {
+  opacity: 1;
+}
+
+.avatar-view-modal {
+  max-width: 500px;
+}
+
+.avatar-view-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 20px;
+  min-height: 300px;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.avatar-view-image {
+  max-width: 100%;
+  max-height: 300px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.avatar-view-placeholder {
+  color: #999;
+  font-size: 18px;
+}
+
+/* 注销账号模态框 */
+.delete-account-modal {
+  max-width: 500px;
+}
+
+.delete-account-warning {
+  margin-bottom: 30px;
+  padding: 20px;
+  background-color: #f8f9fa;
+  border-radius: 8px;
+  border-left: 4px solid #667eea;
+}
+
+.warning-content {
+  flex: 1;
+}
+
+.warning-content h3 {
+  color: #333;
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+.warning-text {
+  color: #666;
+  margin-bottom: 15px;
+  line-height: 1.5;
+}
+
+.warning-list {
+  margin-bottom: 15px;
+  padding-left: 20px;
+  color: #666;
+}
+
+.warning-list li {
+  margin-bottom: 5px;
+}
+
+.danger-text {
+  color: #667eea;
+  font-weight: 600;
+  margin-bottom: 0;
+}
+
+.delete-actions {
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.danger-button {
+  background-color: #667eea;
+  color: white;
+}
+
+.danger-button:hover {
+  background-color: #5a6fd8;
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+}
+
+.info-avatar-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.info-avatar-placeholder {
+  font-size: 48px;
+  color: #667eea;
+}
+
+.user-info-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.user-info-details .info-item {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.user-info-details .info-item label {
+  font-weight: 600;
+  color: #666;
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.user-info-details .info-item span {
+  color: #333;
+  font-size: 14px;
+  flex: 1;
+}
+
+.user-info-container {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 30px;
+  padding: 20px;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+}
+
+.user-info-avatar {
+  width: 100px;
+  height: 100px;
+  border: 2px solid #667eea;
+  border-radius: 50%;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.info-avatar-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.info-avatar-placeholder {
+  font-size: 48px;
+  color: #667eea;
+}
+
+.user-info-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.user-info-details .info-item {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.user-info-details .info-item label {
+  font-weight: 600;
+  color: #666;
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.user-info-details .info-item span {
+  color: #333;
+  font-size: 14px;
+  flex: 1;
 }
 
 .user-avatar:hover {
   background-color: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.5);
   transform: scale(1.05);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
 }
 
 .avatar-icon {
@@ -950,15 +1635,36 @@ onUnmounted(() => {
   text-align: center;
 }
 
+.menu-avatar-container {
+  width: 60px;
+  height: 60px;
+  border: 2px solid rgba(102, 126, 234, 0.3);
+  border-radius: 50%;
+  background-color: rgba(102, 126, 234, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+  overflow: hidden;
+}
+
 .menu-avatar {
   font-size: 32px;
-  margin-bottom: 8px;
+  color: #667eea;
+}
+
+.menu-avatar-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .menu-username {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: #333;
+  margin-top: 8px;
 }
 
 .username {
@@ -972,7 +1678,7 @@ onUnmounted(() => {
   margin-top: 8px;
   background-color: white;
   border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
   width: 200px;
   z-index: 1000;
   overflow: hidden;
@@ -1008,11 +1714,20 @@ onUnmounted(() => {
 }
 
 .logout-item {
-  color: #f44336;
+  color: #333;
 }
 
 .logout-item:hover {
-  background-color: #fef0f0;
+  background-color: #f5f5f5;
+}
+
+.danger-item {
+  color: #333;
+  background-color: transparent;
+}
+
+.danger-item:hover {
+  background-color: #f5f5f5;
 }
 
 .title-section {
@@ -1266,12 +1981,54 @@ onUnmounted(() => {
 }
 
 .delete-button {
-  background-color: #f44336;
-  color: white;
+  background-color: #f56c6c !important;
+  color: white !important;
 }
 
 .delete-button:hover {
-  background-color: #d32f2f;
+  background-color: #f34b4b !important;
+}
+
+/* 删除确认模态框样式 */
+.delete-confirm {
+  margin-bottom: 20px;
+}
+
+.delete-confirm h3 {
+  margin: 0 0 15px 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+}
+
+.delete-confirm p {
+  margin: 0;
+  font-size: 14px;
+  color: #666;
+  line-height: 1.4;
+}
+
+.modal-content.delete-modal {
+  width: 390px;
+  max-width: 90%;
+}
+
+.delete-confirm {
+  margin-bottom: 15px;
+}
+
+.delete-confirm h3 {
+  margin: 0 0 10px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.delete-confirm p {
+  margin: 0;
+  font-size: 13px;
+  color: #666;
+  line-height: 1.3;
 }
 
 /* 修改关系模态框样式 */

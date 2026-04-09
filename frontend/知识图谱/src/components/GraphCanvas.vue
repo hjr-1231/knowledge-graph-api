@@ -1,5 +1,11 @@
 <template>
-  <div class="graph-canvas" ref="canvasRef"></div>
+  <div class="graph-canvas-container">
+    <div class="graph-canvas" ref="canvasRef"></div>
+    <div v-if="loading" class="loading-overlay">
+      <div class="loading-spinner"></div>
+      <p>加载图谱中...</p>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -15,6 +21,8 @@ declare var Image: { new(): HTMLImageElement; };
 const props = defineProps<{
   elements: any[];
 }>();
+
+const loading = ref(false); // 图谱加载状态
 
 // 定义关系类型
 interface Relation {
@@ -37,11 +45,60 @@ onMounted(() => {
   }
 });
 
-watch(() => props.elements, (newElements) => {
+watch(() => props.elements, async (newElements) => {
   if (cy) {
-    cy.remove(cy.elements());
-    cy.add(newElements);
-    cy.layout(layoutConfig).run();
+    loading.value = true;
+    try {
+      // 完全清空并重新初始化，避免任何闪烁
+      cy.destroy();
+      
+      // 清空容器
+      if (canvasRef.value) {
+        canvasRef.value.innerHTML = '';
+      }
+      
+      // 重新初始化cytoscape
+      cy = cytoscape({
+        container: canvasRef.value,
+        elements: [],
+        style: styleConfig as any,
+        layout: layoutConfig as any
+      });
+      
+      // 重新绑定节点点击事件
+      bindNodeClickEvents();
+      
+      // 延迟添加元素，确保容器完全初始化
+      await new Promise<void>((resolve) => {
+        setTimeout(() => {
+          if (cy) {
+            // 先添加元素但隐藏它们
+            cy.add(newElements);
+            cy.elements().hide();
+            
+            // 运行布局
+            const layout = cy.layout(layoutConfig);
+            layout.on('layoutstop', () => {
+              // 布局完成后显示元素
+              cy.elements().show();
+              // 调用fit方法将整个图谱居中显示
+              cy.fit();
+              resolve();
+            });
+            layout.run();
+          } else {
+            resolve();
+          }
+        }, 100);
+      });
+    } catch (error) {
+      console.error('更新图谱失败:', error);
+    } finally {
+      // 延迟隐藏加载状态，确保布局完全稳定和元素显示完成
+      setTimeout(() => {
+        loading.value = false;
+      }, 300);
+    }
   }
 }, { deep: true });
 
@@ -51,15 +108,9 @@ onBeforeUnmount(() => {
   }
 });
 
-const initCytoscape = () => {
-  if (!canvasRef.value) return;
-
-  cy = cytoscape({
-    container: canvasRef.value,
-    elements: props.elements,
-    style: styleConfig as any,
-    layout: layoutConfig as any
-  });
+// 绑定节点点击事件
+const bindNodeClickEvents = () => {
+  if (!cy) return;
 
   // 节点点击事件
   cy.on('tap', 'node', (event: any) => {
@@ -106,6 +157,54 @@ const initCytoscape = () => {
       emit('node-click', null, []);
     }
   });
+};
+
+// 暴露绑定事件的方法
+const bindEvents = () => {
+  bindNodeClickEvents();
+};
+
+const initCytoscape = () => {
+  if (!canvasRef.value) return;
+
+  loading.value = true;
+  
+  // 先清空容器，避免旧内容闪烁
+  canvasRef.value.innerHTML = '';
+  
+  cy = cytoscape({
+    container: canvasRef.value,
+    elements: [], // 先添加空元素
+    style: styleConfig as any,
+    layout: layoutConfig as any
+  });
+  
+  // 绑定初始事件
+  bindNodeClickEvents();
+  
+  // 延迟添加元素，确保容器完全初始化
+  setTimeout(() => {
+    if (cy) {
+      cy.remove(cy.elements());
+      // 先添加元素但隐藏它们
+      cy.add(props.elements);
+      cy.elements().hide();
+      
+      // 运行布局并等待完成
+      const layout = cy.layout(layoutConfig);
+      layout.on('layoutstop', () => {
+        // 布局完成后显示元素
+        cy.elements().show();
+        // 调用fit方法将整个图谱居中显示
+        cy.fit();
+        // 延迟隐藏加载状态，确保元素显示完成
+        setTimeout(() => {
+          loading.value = false;
+        }, 300);
+      });
+      layout.run();
+    }
+  }, 100);
 };
 
 const resetView = () => {
@@ -326,16 +425,62 @@ defineExpose({
   resetView,
   filterByLevel,
   searchNodes,
-  exportGraph
+  exportGraph,
+  bindEvents
 });
 </script>
 
 <style scoped>
+.graph-canvas-container {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+}
+
 .graph-canvas {
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
+}
+
+.loading-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #f5f5f5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  transition: opacity 0.3s ease;
+}
+
+.loading-spinner {
+  width: 50px;
+  height: 50px;
+  border: 4px solid rgba(102, 126, 234, 0.3);
+  border-top: 4px solid #667eea;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 15px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.loading-overlay p {
+  color: #667eea;
+  font-size: 16px;
+  font-weight: 500;
 }
 </style>

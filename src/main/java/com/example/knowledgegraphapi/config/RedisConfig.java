@@ -15,14 +15,13 @@ public class RedisConfig {
         RedisTemplate<String, Object> template = new RedisTemplate<>();
         template.setConnectionFactory(connectionFactory);
         
-        // 设置键序列化器
+        // 使用StringRedisSerializer来序列化和反序列化Redis的key值
         template.setKeySerializer(new StringRedisSerializer());
-        // 设置值序列化器
+        
+        // 使用GenericJackson2JsonRedisSerializer来序列化和反序列化Redis的value值
         template.setValueSerializer(new GenericJackson2JsonRedisSerializer());
         
-        // 设置哈希键序列化器
         template.setHashKeySerializer(new StringRedisSerializer());
-        // 设置哈希值序列化器
         template.setHashValueSerializer(new GenericJackson2JsonRedisSerializer());
         
         template.afterPropertiesSet();

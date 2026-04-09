@@ -30,6 +30,8 @@ export const styleConfig = [
       'font-size': 12,
       'text-valign': 'center',
       'text-halign': 'center',
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'background-color': '#795548', // 默认浅棕色
       'color': '#000'
     }
@@ -51,6 +53,8 @@ export const styleConfig = [
       'width': 100,
       'height': 100,
       'font-size': 14,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },
@@ -63,6 +67,8 @@ export const styleConfig = [
       'width': 90,
       'height': 90,
       'font-size': 13,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },
@@ -75,6 +81,8 @@ export const styleConfig = [
       'width': 85,
       'height': 85,
       'font-size': 12,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },
@@ -87,6 +95,8 @@ export const styleConfig = [
       'width': 80,
       'height': 80,
       'font-size': 11,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },
@@ -99,6 +109,8 @@ export const styleConfig = [
       'width': 75,
       'height': 75,
       'font-size': 11,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },
@@ -111,6 +123,8 @@ export const styleConfig = [
       'width': 70,
       'height': 70,
       'font-size': 10,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },
@@ -126,6 +140,8 @@ export const styleConfig = [
       'curve-style': 'bezier',
       'label': 'data(relation)',
       'font-size': 10,
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'text-background-color': '#fff',
       'text-background-opacity': 0.8,
       'text-background-padding': 3,
@@ -140,6 +156,8 @@ export const styleConfig = [
     selector: 'node:selected',
     style: {
       'background-color': '#667eea',
+      'text-outline-width': 0,
+      'text-outline-color': '#fff',
       'color': '#000'
     }
   },

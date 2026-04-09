@@ -12,15 +12,19 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.knowledgegraphapi.service.RedisService;
+import com.example.knowledgegraphapi.service.CacheKeyManager;
 import java.util.concurrent.TimeUnit;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 public class GraphService {
 
     @Autowired
@@ -45,21 +49,13 @@ public class GraphService {
     @Lazy
     private OperationService operationService;
 
-    // 内存中存储节点和边，按项目ID区分
-    private final Map<String, List<Map<String, Object>>> projectNodes = new HashMap<>();
-    private final Map<String, List<Map<String, Object>>> projectEdges = new HashMap<>();
-    private final Map<String, AtomicLong> nodeIdGenerators = new HashMap<>();
-    private final Map<String, AtomicLong> edgeIdGenerators = new HashMap<>();
+    // 内存中存储节点和边，按项目ID区分（仅用于临时存储）
+    private final Map<String, List<Map<String, Object>>> projectNodes = new ConcurrentHashMap<>();
+    private final Map<String, List<Map<String, Object>>> projectEdges = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> nodeIdGenerators = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> edgeIdGenerators = new ConcurrentHashMap<>();
     
-    // Redis缓存键前缀
-    private static final String GRAPH_DATA_PREFIX = "graph:data:";
-    private static final String NODE_CACHE_PREFIX = "graph:node:";
-    private static final String EDGE_CACHE_PREFIX = "graph:edge:";
-    private static final String NODE_LIST_PREFIX = "graph:nodes:";
-    private static final String EDGE_LIST_PREFIX = "graph:edges:";
-    
-    // Redis缓存过期时间（秒）
-    private static final int CACHE_EXPIRY_SECONDS = 3600; // 1小时
+    // 使用CacheKeyManager管理缓存键和过期时间
 
     // 定义关系类型映射：英文关系 → 中文关系
     private static final Map<String, String> RELATION_MAPPING = new HashMap<>();
@@ -73,38 +69,83 @@ public class GraphService {
     public GraphService() {
         // 不初始化默认数据，让用户手动创建节点和关系
     }
+    
+    /**
+     * 缓存预热
+     * @param projectId 项目ID
+     */
+    public void preheatCache(String projectId) {
+        log.info("开始预热缓存，项目ID：{}", projectId);
+        try {
+            // 加载数据到内存
+            loadDataFromDatabase(projectId);
+            log.info("缓存预热完成，项目ID：{}", projectId);
+        } catch (Exception e) {
+            log.error("缓存预热失败：{}", e.getMessage(), e);
+        }
+    }
 
     // 获取项目的节点列表
     public List<Map<String, Object>> getProjectNodes(String projectId) {
-        System.out.println("【GraphService】获取项目节点列表，项目ID：" + projectId);
+        log.info("获取项目节点列表，项目ID：{}", projectId);
         if (projectId == null || projectId.isEmpty()) {
-            System.out.println("【GraphService】项目ID为空，返回空列表");
+            log.warn("项目ID为空，返回空列表");
             return new ArrayList<>();
         }
+        
+        // 尝试从Redis缓存获取
+        String cacheKey = CacheKeyManager.getNodeListKey(projectId);
+        Object cachedData = redisService.get(cacheKey);
+        if (cachedData != null) {
+            try {
+                List<Map<String, Object>> cachedNodes = (List<Map<String, Object>>) cachedData;
+                log.info("从Redis缓存获取节点列表，项目ID：{}", projectId);
+                return cachedNodes;
+            } catch (Exception e) {
+                log.warn("缓存解析失败，从内存获取：{}", e.getMessage());
+            }
+        }
+        
+        // 从内存获取
         List<Map<String, Object>> nodes = projectNodes.get(projectId);
         if (nodes == null) {
-            System.out.println("【GraphService】项目ID不存在，创建新的节点列表");
+            log.info("项目ID不存在，创建新的节点列表");
             nodes = new ArrayList<>();
             projectNodes.put(projectId, nodes);
         }
-        System.out.println("【GraphService】项目节点数：" + nodes.size());
+        log.info("项目节点数：{}", nodes.size());
         return nodes;
     }
 
     // 获取项目的边列表
     private List<Map<String, Object>> getProjectEdges(String projectId) {
-        System.out.println("【GraphService】获取项目边列表，项目ID：" + projectId);
+        log.info("获取项目边列表，项目ID：{}", projectId);
         if (projectId == null || projectId.isEmpty()) {
-            System.out.println("【GraphService】项目ID为空，返回空列表");
+            log.warn("项目ID为空，返回空列表");
             return new ArrayList<>();
         }
+        
+        // 尝试从Redis缓存获取
+        String cacheKey = CacheKeyManager.getEdgeListKey(projectId);
+        Object cachedData = redisService.get(cacheKey);
+        if (cachedData != null) {
+            try {
+                List<Map<String, Object>> cachedEdges = (List<Map<String, Object>>) cachedData;
+                log.info("从Redis缓存获取边列表，项目ID：{}", projectId);
+                return cachedEdges;
+            } catch (Exception e) {
+                log.warn("缓存解析失败，从内存获取：{}", e.getMessage());
+            }
+        }
+        
+        // 从内存获取
         List<Map<String, Object>> edges = projectEdges.get(projectId);
         if (edges == null) {
-            System.out.println("【GraphService】项目ID不存在，创建新的边列表");
+            log.info("项目ID不存在，创建新的边列表");
             edges = new ArrayList<>();
             projectEdges.put(projectId, edges);
         }
-        System.out.println("【GraphService】项目边数：" + edges.size());
+        log.info("项目边数：{}", edges.size());
         return edges;
     }
 
@@ -151,10 +192,33 @@ public class GraphService {
         List<Map<String, Object>> nodes = new ArrayList<>();
         List<Map<String, Object>> edges = new ArrayList<>();
 
-        System.out.println("【GraphService】开始获取图谱数据，项目ID：" + projectId);
+        log.info("开始获取图谱数据，项目ID：{}", projectId);
 
-        // 每次都从数据库加载数据，确保数据一致性
-        System.out.println("【GraphService】从数据库加载数据，项目ID：" + projectId);
+        // 尝试从缓存读取
+        String cacheKey = CacheKeyManager.getGraphDataKey(projectId);
+        Object cachedData = redisService.get(cacheKey);
+        if (cachedData != null) {
+            try {
+                Map<String, List<Map<String, Object>>> cachedGraphData = (Map<String, List<Map<String, Object>>>) cachedData;
+                log.info("从Redis缓存获取数据，项目ID：{}", projectId);
+                
+                // 计算层级
+                List<Map<String, Object>> cachedNodes = cachedGraphData.get("nodes");
+                List<Map<String, Object>> cachedEdges = cachedGraphData.get("edges");
+                if (cachedNodes != null && cachedEdges != null) {
+                    log.info("准备计算层级，节点数：{}，边数：{}", cachedNodes.size(), cachedEdges.size());
+                    levelCalculator.calculateLevels(cachedNodes, cachedEdges);
+                    log.info("层级计算完成");
+                    return cachedGraphData;
+                }
+            } catch (Exception e) {
+                // 缓存解析失败，从数据库加载
+                log.warn("缓存解析失败，从数据库加载：{}", e.getMessage());
+            }
+        }
+
+        // 缓存不存在或解析失败，从数据库加载
+        log.info("从数据库加载数据，项目ID：{}", projectId);
         loadDataFromDatabase(projectId);
         
         // 获取内存数据
@@ -166,18 +230,13 @@ public class GraphService {
         edges.addAll(projectEdgesList);
 
         // 关键：无论是否有数据，都调用层级计算
-        System.out.println("【GraphService】准备计算层级，节点数：" + nodes.size() + "，边数：" + edges.size());
+        log.info("准备计算层级，节点数：{}，边数：{}", nodes.size(), edges.size());
         levelCalculator.calculateLevels(nodes, edges);
-        System.out.println("【GraphService】层级计算完成");
+        log.info("层级计算完成");
 
         result.put("nodes", nodes);
         result.put("edges", edges);
-        System.out.println("【GraphService】返回图谱数据，节点数：" + nodes.size() + "，边数：" + edges.size());
-        
-        // 清除旧的缓存，确保下次获取时重新加载
-        String cacheKey = GRAPH_DATA_PREFIX + projectId;
-        redisService.delete(cacheKey);
-        System.out.println("【GraphService】清除旧的Redis缓存，项目ID：" + projectId);
+        log.info("返回图谱数据，节点数：{}，边数：{}", nodes.size(), edges.size());
         
         return result;
     }
@@ -188,114 +247,166 @@ public class GraphService {
      */
     private void loadDataFromDatabase(String projectId) {
         try {
-            System.out.println("【GraphService】开始从数据库加载数据，项目ID：" + projectId);
+            log.info("开始从数据库加载数据，项目ID：{}", projectId);
             
             // 查找项目
             Project project = projectRepository.findByProjectId(projectId);
             if (project == null) {
-                System.out.println("【GraphService】项目不存在，项目ID：" + projectId);
+                log.warn("项目不存在，项目ID：{}", projectId);
                 return;
             }
             
             // 加载节点
-            List<Node> dbNodes = nodeRepository.findAll();
-            List<Map<String, Object>> nodes = new ArrayList<>();
-            // 收集所有已加载节点的ID，用于验证边的有效性
-            List<String> nodeIds = new ArrayList<>();
-            
-            // 统计当前项目的节点数
-            int nodeCount = 0;
-            
-            for (Node node : dbNodes) {
-                // 只加载属于当前项目的节点
-                if (node.getProject() != null && node.getProject().getProjectId().equals(projectId)) {
-                    nodeCount++;
-                    Map<String, Object> nodeMap = new HashMap<>();
-                    // 使用nodeId字段作为节点ID，与edges表中的sourceId和targetId匹配
-                    String nodeId = node.getNodeId();
-                    if (nodeId != null) {
-                        nodeMap.put("id", nodeId);
-                        nodeMap.put("name", node.getName());
-                        nodeMap.put("level", 0); // 初始化为0，后续由层级计算重新设置
-                        nodes.add(nodeMap);
-                        nodeIds.add(nodeId);
-                        System.out.println("【GraphService】加载节点：nodeId=" + nodeId + "，名称=" + node.getName());
-                    } else {
-                        System.out.println("【GraphService】跳过nodeId为null的节点：名称=" + node.getName());
-                    }
-                }
-            }
+            List<Map<String, Object>> nodes = loadNodes(projectId);
+            List<String> nodeIds = extractNodeIds(nodes);
             
             // 更新项目的节点计数
-            if (project.getNodeCount() != nodeCount) {
-                project.setNodeCount(nodeCount);
-                projectRepository.save(project);
-                System.out.println("【GraphService】更新项目节点计数：项目ID=" + projectId + "，节点数=" + nodeCount);
-            }
+            updateProjectNodeCount(project, nodes.size());
             
             // 加载边
-            List<Edge> dbEdges = edgeRepository.findAll();
-            List<Map<String, Object>> edgeList = new ArrayList<>();
-            
-            for (Edge edge : dbEdges) {
-                // 加载属于当前项目的边，或者project_id为null的边（兼容旧数据）
-                boolean isProjectMatch = (edge.getProject() != null && edge.getProject().getProjectId().equals(projectId)) || 
-                                        edge.getProject() == null;
-                
-                if (isProjectMatch) {
-                    // 确保source和target使用字符串格式，与节点的nodeId保持一致
-                    String sourceId = String.valueOf(edge.getSourceId());
-                    String targetId = String.valueOf(edge.getTargetId());
-                    
-                    // 验证源节点和目标节点是否存在于已加载的节点中
-                    if (nodeIds.contains(sourceId) && nodeIds.contains(targetId)) {
-                        Map<String, Object> edgeMap = new HashMap<>();
-                        // 调换source和target，实现箭头从目标节点指向源节点
-                        edgeMap.put("id", "edge-" + targetId + "-" + sourceId + "-" + edge.getRelation());
-                        edgeMap.put("source", targetId);
-                        edgeMap.put("target", sourceId);
-                        edgeMap.put("relation", edge.getRelation());
-                        edgeList.add(edgeMap);
-                        System.out.println("【GraphService】加载边：源节点=" + targetId + "，目标节点=" + sourceId + "，关系=" + edge.getRelation());
-                    } else {
-                        // 跳过无效的边（源节点或目标节点不存在）
-                        System.out.println("【GraphService】跳过无效边：源节点=" + sourceId + "，目标节点=" + targetId + "，关系=" + edge.getRelation() + "（节点不存在）");
-                    }
-                }
-            }
+            List<Map<String, Object>> edgeList = loadEdges(projectId, nodeIds);
             
             // 更新内存数据
-            projectNodes.put(projectId, nodes);
-            projectEdges.put(projectId, edgeList);
+            updateMemoryData(projectId, nodes, edgeList);
             
-            // 缓存到Redis并设置过期时间
-            String graphDataKey = GRAPH_DATA_PREFIX + projectId;
-            String nodeListKey = NODE_LIST_PREFIX + projectId;
-            String edgeListKey = EDGE_LIST_PREFIX + projectId;
+            // 缓存到Redis
+            cacheDataToRedis(projectId, nodes, edgeList);
             
-            Map<String, Object> graphData = new HashMap<>();
-            graphData.put("nodes", nodes);
-            graphData.put("edges", edgeList);
-            
-            redisService.set(graphDataKey, graphData);
-            redisService.set(nodeListKey, nodes);
-            redisService.set(edgeListKey, edgeList);
-            
-            // 设置过期时间
-            redisService.setExpire(graphDataKey, CACHE_EXPIRY_SECONDS);
-            redisService.setExpire(nodeListKey, CACHE_EXPIRY_SECONDS);
-            redisService.setExpire(edgeListKey, CACHE_EXPIRY_SECONDS);
-            
-            System.out.println("【GraphService】从数据库加载完成，项目ID：" + projectId + "，节点数：" + nodes.size() + "，边数：" + edgeList.size());
+            log.info("从数据库加载完成，项目ID：{}，节点数：{}，边数：{}", projectId, nodes.size(), edgeList.size());
         } catch (Exception e) {
-            e.printStackTrace();
-            System.out.println("【GraphService】从数据库加载数据失败：" + e.getMessage());
+            log.error("从数据库加载数据失败：{}", e.getMessage(), e);
         }
+    }
+    
+    /**
+     * 加载节点数据
+     * @param projectId 项目ID
+     * @return 节点列表
+     */
+    private List<Map<String, Object>> loadNodes(String projectId) {
+        List<Node> dbNodes = nodeRepository.findByProject_ProjectId(projectId);
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        
+        for (Node node : dbNodes) {
+            Map<String, Object> nodeMap = new HashMap<>();
+            // 使用nodeId字段作为节点ID，与edges表中的sourceId和targetId匹配
+            String nodeId = node.getNodeId();
+            if (nodeId != null) {
+                nodeMap.put("id", nodeId);
+                nodeMap.put("name", node.getName());
+                nodeMap.put("level", 0); // 初始化为0，后续由层级计算重新设置
+                nodes.add(nodeMap);
+                log.debug("加载节点：nodeId={}，名称={}", nodeId, node.getName());
+            } else {
+                log.warn("跳过nodeId为null的节点：名称={}", node.getName());
+            }
+        }
+        
+        return nodes;
+    }
+    
+    /**
+     * 提取节点ID列表
+     * @param nodes 节点列表
+     * @return 节点ID列表
+     */
+    private List<String> extractNodeIds(List<Map<String, Object>> nodes) {
+        List<String> nodeIds = new ArrayList<>();
+        for (Map<String, Object> node : nodes) {
+            String nodeId = (String) node.get("id");
+            if (nodeId != null) {
+                nodeIds.add(nodeId);
+            }
+        }
+        return nodeIds;
+    }
+    
+    /**
+     * 更新项目的节点计数
+     * @param project 项目
+     * @param nodeCount 节点数
+     */
+    private void updateProjectNodeCount(Project project, int nodeCount) {
+        if (project.getNodeCount() != nodeCount) {
+            project.setNodeCount(nodeCount);
+            projectRepository.save(project);
+            log.info("更新项目节点计数：项目ID={}，节点数={}", project.getProjectId(), nodeCount);
+        }
+    }
+    
+    /**
+     * 加载边数据
+     * @param projectId 项目ID
+     * @param nodeIds 节点ID列表
+     * @return 边列表
+     */
+    private List<Map<String, Object>> loadEdges(String projectId, List<String> nodeIds) {
+        List<Edge> dbEdges = edgeRepository.findByProject_ProjectId(projectId);
+        List<Map<String, Object>> edgeList = new ArrayList<>();
+        
+        for (Edge edge : dbEdges) {
+            // 确保source和target使用字符串格式，与节点的nodeId保持一致
+            String sourceId = String.valueOf(edge.getSourceId());
+            String targetId = String.valueOf(edge.getTargetId());
+            
+            // 验证源节点和目标节点是否存在于已加载的节点中
+            if (nodeIds.contains(sourceId) && nodeIds.contains(targetId)) {
+                Map<String, Object> edgeMap = new HashMap<>();
+                // 调换source和target，实现箭头从目标节点指向源节点
+                edgeMap.put("id", "edge-" + targetId + "-" + sourceId + "-" + edge.getRelation());
+                edgeMap.put("source", targetId);
+                edgeMap.put("target", sourceId);
+                edgeMap.put("relation", edge.getRelation());
+                edgeList.add(edgeMap);
+                log.debug("加载边：源节点={}，目标节点={}，关系={}", targetId, sourceId, edge.getRelation());
+            } else {
+                // 跳过无效的边（源节点或目标节点不存在）
+                log.warn("跳过无效边：源节点={}，目标节点={}，关系={}（节点不存在）", sourceId, targetId, edge.getRelation());
+            }
+        }
+        
+        return edgeList;
+    }
+    
+    /**
+     * 更新内存数据
+     * @param projectId 项目ID
+     * @param nodes 节点列表
+     * @param edges 边列表
+     */
+    private void updateMemoryData(String projectId, List<Map<String, Object>> nodes, List<Map<String, Object>> edges) {
+        projectNodes.put(projectId, nodes);
+        projectEdges.put(projectId, edges);
+    }
+    
+    /**
+     * 缓存数据到Redis
+     * @param projectId 项目ID
+     * @param nodes 节点列表
+     * @param edges 边列表
+     */
+    private void cacheDataToRedis(String projectId, List<Map<String, Object>> nodes, List<Map<String, Object>> edges) {
+        String graphDataKey = CacheKeyManager.getGraphDataKey(projectId);
+        String nodeListKey = CacheKeyManager.getNodeListKey(projectId);
+        String edgeListKey = CacheKeyManager.getEdgeListKey(projectId);
+        
+        Map<String, Object> graphData = new HashMap<>();
+        graphData.put("nodes", nodes);
+        graphData.put("edges", edges);
+        
+        redisService.set(graphDataKey, graphData);
+        redisService.set(nodeListKey, nodes);
+        redisService.set(edgeListKey, edges);
+        
+        // 设置不同的过期时间
+        redisService.setExpire(graphDataKey, CacheKeyManager.GRAPH_DATA_EXPIRY_SECONDS);
+        redisService.setExpire(nodeListKey, CacheKeyManager.NODE_CACHE_EXPIRY_SECONDS);
+        redisService.setExpire(edgeListKey, CacheKeyManager.EDGE_CACHE_EXPIRY_SECONDS);
     }
 
     // 重载方法，保持向后兼容
     public Map<String, List<Map<String, Object>>> getGraphData() {
-        System.out.println("【GraphService】调用无参getGraphData方法");
+        log.debug("调用无参getGraphData方法");
         return getGraphData(null);
     }
 
@@ -310,9 +421,9 @@ public class GraphService {
         }
         
         // 检查数据库中的节点
-        List<Node> dbNodes = nodeRepository.findAll();
+        List<Node> dbNodes = nodeRepository.findByProject_ProjectId(projectId);
         for (Node node : dbNodes) {
-            if (node.getName().equals(name) && node.getProject() != null && node.getProject().getProjectId().equals(projectId)) {
+            if (node.getName().equals(name)) {
                 return true;
             }
         }
@@ -324,7 +435,7 @@ public class GraphService {
      * 添加节点到内存中
      */
     @Transactional
-    public String addNodeToMockData(String name, String projectId) {
+    public synchronized String addNodeToMockData(String name, String projectId) {
         // 检查节点名称是否已存在
         if (isNodeNameExists(name, projectId)) {
             System.out.println("【GraphService】节点名称已存在：项目ID=" + projectId + "，名称=" + name);
@@ -374,12 +485,12 @@ public class GraphService {
             getProjectNodes(projectId).add(node);
             System.out.println("【GraphService】添加节点：项目ID=" + projectId + "，ID=" + nodeId + "，名称=" + name);
             
-            // 清除相关Redis缓存
+            // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();
-            cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-            cacheKeys.add(NODE_LIST_PREFIX + projectId);
+            cacheKeys.add(CacheKeyManager.getGraphDataKey(projectId));
+            cacheKeys.add(CacheKeyManager.getNodeListKey(projectId));
             redisService.delete(cacheKeys);
-            System.out.println("【GraphService】清除Redis缓存，项目ID：" + projectId);
+            System.out.println("【GraphService】清除相关Redis缓存，项目ID：" + projectId);
             
             return nodeId;
         } catch (Exception e) {
@@ -396,7 +507,7 @@ public class GraphService {
      * 添加边到内存中
      */
     @Transactional
-    public void addEdgeToMockData(String sourceId, String targetId, String relation, String projectId) {
+    public synchronized void addEdgeToMockData(String sourceId, String targetId, String relation, String projectId) {
         // 检查源节点和目标节点是否存在
         boolean sourceExists = false;
         boolean targetExists = false;
@@ -448,16 +559,16 @@ public class GraphService {
         try {
             // 检查关系是否已存在（考虑项目ID）
             List<Edge> existingEdges = edgeRepository.findBySourceIdAndTargetIdAndRelationAndProject_ProjectId(
-                Long.parseLong(targetId), Long.parseLong(sourceId), relation, projectId);
+                Long.parseLong(sourceId), Long.parseLong(targetId), relation, projectId);
             if (!existingEdges.isEmpty()) {
-                System.out.println("【GraphService】关系已存在：源节点=" + targetId + "，目标节点=" + sourceId + "，关系=" + relation);
+                System.out.println("【GraphService】关系已存在：源节点=" + sourceId + "，目标节点=" + targetId + "，关系=" + relation);
                 return;
             }
             
             // 保存到数据库
             Edge newEdge = new Edge();
-            newEdge.setSourceId(Long.parseLong(targetId));
-            newEdge.setTargetId(Long.parseLong(sourceId));
+            newEdge.setSourceId(Long.parseLong(sourceId));
+            newEdge.setTargetId(Long.parseLong(targetId));
             newEdge.setRelation(relation);
             // 设置项目关联
             if (projectId != null && !projectId.isEmpty()) {
@@ -473,40 +584,39 @@ public class GraphService {
                 System.out.println("【GraphService】项目ID为null或空，不设置项目关联");
             }
             edgeRepository.save(newEdge);
-            System.out.println("【GraphService】边保存到数据库：源节点=" + targetId + "，目标节点=" + sourceId + "，关系=" + relation);
+            System.out.println("【GraphService】边保存到数据库：源节点=" + sourceId + "，目标节点=" + targetId + "，关系=" + relation);
             
             // 记录操作历史
             if (projectId != null && !projectId.isEmpty()) {
                 Map<String, Object> operationData = new HashMap<>();
                 operationData.put("operationType", "ADD_RELATION");
-                operationData.put("sourceId", targetId);
-                operationData.put("targetId", sourceId);
+                operationData.put("sourceId", sourceId);
+                operationData.put("targetId", targetId);
                 operationData.put("relation", relation);
                 Map<String, Object> edgeData = new HashMap<>();
-                edgeData.put("sourceId", targetId);
-                edgeData.put("targetId", sourceId);
+                edgeData.put("sourceId", sourceId);
+                edgeData.put("targetId", targetId);
                 edgeData.put("relation", relation);
                 operationData.put("edge", edgeData);
                 operationService.recordOperation(projectId, "ADD_RELATION", operationData);
             }
             
             // 使用与前端相同的关系ID格式：edge-projectId-sourceId-targetId-relation
-            // 调换source和target，实现箭头从目标节点指向源节点
-            String edgeId = "edge-" + projectId + "-" + targetId + "-" + sourceId + "-" + relation;
+            String edgeId = "edge-" + projectId + "-" + sourceId + "-" + targetId + "-" + relation;
             Map<String, Object> edge = new HashMap<>();
             edge.put("id", edgeId);
-            edge.put("source", targetId);
-            edge.put("target", sourceId);
+            edge.put("source", sourceId);
+            edge.put("target", targetId);
             edge.put("relation", relation);
             getProjectEdges(projectId).add(edge);
             System.out.println("【GraphService】添加边：项目ID=" + projectId + "，ID=" + edgeId + "，源节点=" + targetId + "，目标节点=" + sourceId + "，关系=" + relation);
             
-            // 清除相关Redis缓存
+            // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();
-            cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-            cacheKeys.add(EDGE_LIST_PREFIX + projectId);
+            cacheKeys.add(CacheKeyManager.getGraphDataKey(projectId));
+            cacheKeys.add(CacheKeyManager.getEdgeListKey(projectId));
             redisService.delete(cacheKeys);
-            System.out.println("【GraphService】清除Redis缓存，项目ID：" + projectId);
+            System.out.println("【GraphService】清除相关Redis缓存，项目ID：" + projectId);
         } catch (Exception e) {
             e.printStackTrace();
             System.out.println("【GraphService】添加边失败：" + e.getMessage());
@@ -520,7 +630,7 @@ public class GraphService {
      * 从内存中删除节点
      */
     @Transactional
-    public void deleteNodeFromMockData(String id, String projectId) {
+    public synchronized void deleteNodeFromMockData(String id, String projectId) {
         // 先从数据库删除节点和相关的边
         try {
             // 先获取节点，用于更新项目的节点计数
@@ -599,14 +709,14 @@ public class GraphService {
             loadDataFromDatabase(projectId);
             System.out.println("【GraphService】重新加载数据到内存：项目ID=" + projectId);
             
-            // 清除相关Redis缓存
+            // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();
-            cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-            cacheKeys.add(NODE_LIST_PREFIX + projectId);
-            cacheKeys.add(EDGE_LIST_PREFIX + projectId);
-            cacheKeys.add(NODE_CACHE_PREFIX + projectId + ":" + id);
+            cacheKeys.add(CacheKeyManager.getGraphDataKey(projectId));
+            cacheKeys.add(CacheKeyManager.getNodeListKey(projectId));
+            cacheKeys.add(CacheKeyManager.getEdgeListKey(projectId)); // 可能影响边
+            cacheKeys.add(CacheKeyManager.getNodeCacheKey(projectId, id));
             redisService.delete(cacheKeys);
-            System.out.println("【GraphService】清除Redis缓存，项目ID：" + projectId);
+            System.out.println("【GraphService】清除相关Redis缓存，项目ID：" + projectId);
         } catch (Exception e) {
             e.printStackTrace();
             System.out.println("【GraphService】删除节点失败：" + e.getMessage());
@@ -654,13 +764,13 @@ public class GraphService {
             loadDataFromDatabase(projectId);
             System.out.println("【GraphService】重新加载数据到内存：项目ID=" + projectId);
             
-            // 清除相关Redis缓存
+            // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();
-            cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-            cacheKeys.add(NODE_LIST_PREFIX + projectId);
-            cacheKeys.add(NODE_CACHE_PREFIX + projectId + ":" + id);
+            cacheKeys.add(CacheKeyManager.getGraphDataKey(projectId));
+            cacheKeys.add(CacheKeyManager.getNodeListKey(projectId));
+            cacheKeys.add(CacheKeyManager.getNodeCacheKey(projectId, id));
             redisService.delete(cacheKeys);
-            System.out.println("【GraphService】清除Redis缓存，项目ID：" + projectId);
+            System.out.println("【GraphService】清除相关Redis缓存，项目ID：" + projectId);
         } catch (Exception e) {
             e.printStackTrace();
             System.out.println("【GraphService】修改节点失败：" + e.getMessage());
@@ -675,12 +785,9 @@ public class GraphService {
      * @param projectId 项目ID
      */
     public void clearCache(String projectId) {
-        List<String> cacheKeys = new ArrayList<>();
-        cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-        cacheKeys.add(NODE_LIST_PREFIX + projectId);
-        cacheKeys.add(EDGE_LIST_PREFIX + projectId);
+        List<String> cacheKeys = CacheKeyManager.getProjectCacheKeys(projectId);
         redisService.delete(cacheKeys);
-        System.out.println("【GraphService】清除项目所有缓存，项目ID：" + projectId);
+        log.info("清除项目所有缓存，项目ID：{}", projectId);
     }
 
     /**
@@ -752,12 +859,12 @@ public class GraphService {
             loadDataFromDatabase(projectId);
             System.out.println("【GraphService】重新加载数据到内存：项目ID=" + projectId);
             
-            // 清除相关Redis缓存
+            // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();
-            cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-            cacheKeys.add(EDGE_LIST_PREFIX + projectId);
+            cacheKeys.add(CacheKeyManager.getGraphDataKey(projectId));
+            cacheKeys.add(CacheKeyManager.getEdgeListKey(projectId));
             redisService.delete(cacheKeys);
-            System.out.println("【GraphService】清除Redis缓存，项目ID：" + projectId);
+            System.out.println("【GraphService】清除相关Redis缓存，项目ID：" + projectId);
         } catch (Exception e) {
             e.printStackTrace();
             System.out.println("【GraphService】修改边失败：" + e.getMessage());
@@ -771,7 +878,7 @@ public class GraphService {
      * 从内存中删除边
      */
     @Transactional
-    public void deleteEdgeFromMockData(String id, String projectId) {
+    public synchronized void deleteEdgeFromMockData(String id, String projectId) {
         try {
             // 从内存中删除
             List<Map<String, Object>> edges = getProjectEdges(projectId);
@@ -840,13 +947,13 @@ public class GraphService {
             loadDataFromDatabase(projectId);
             System.out.println("【GraphService】重新加载数据到内存：项目ID=" + projectId);
             
-            // 清除相关Redis缓存
+            // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();
-            cacheKeys.add(GRAPH_DATA_PREFIX + projectId);
-            cacheKeys.add(EDGE_LIST_PREFIX + projectId);
-            cacheKeys.add(EDGE_CACHE_PREFIX + projectId + ":" + id);
+            cacheKeys.add(CacheKeyManager.getGraphDataKey(projectId));
+            cacheKeys.add(CacheKeyManager.getEdgeListKey(projectId));
+            cacheKeys.add(CacheKeyManager.getEdgeCacheKey(projectId, id));
             redisService.delete(cacheKeys);
-            System.out.println("【GraphService】清除Redis缓存，项目ID：" + projectId);
+            System.out.println("【GraphService】清除相关Redis缓存，项目ID：" + projectId);
         } catch (Exception e) {
             e.printStackTrace();
             System.out.println("【GraphService】删除边失败：" + e.getMessage());

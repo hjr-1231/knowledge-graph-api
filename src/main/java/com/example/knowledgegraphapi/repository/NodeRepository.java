@@ -11,4 +11,5 @@ public interface NodeRepository extends JpaRepository<Node, Long> {
     void deleteByNodeId(String nodeId);
     Node findByNodeIdAndProject_ProjectId(String nodeId, String projectId);
     void deleteByNodeIdAndProject_ProjectId(String nodeId, String projectId);
+    List<Node> findByProject_ProjectId(String projectId);
 }

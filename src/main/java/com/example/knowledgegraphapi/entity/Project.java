@@ -4,7 +4,6 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
-import com.example.knowledgegraphapi.entity.OperationHistory;
 
 @Entity
 @Table(name = "projects")
@@ -25,17 +24,18 @@ public class Project {
     private LocalDateTime updatedAt;
 
     @ManyToOne
+    @JsonManagedReference
     private User user;
 
-    @OneToMany(mappedBy = "project")
+    @OneToMany(mappedBy = "project", fetch = FetchType.LAZY)
     @JsonManagedReference
     private List<Node> nodes;
 
-    @OneToMany(mappedBy = "project")
+    @OneToMany(mappedBy = "project", fetch = FetchType.LAZY)
     @JsonManagedReference
     private List<Edge> edges;
 
-    @OneToMany(mappedBy = "project")
+    @OneToMany(mappedBy = "project", fetch = FetchType.LAZY)
     @JsonManagedReference
     private List<OperationHistory> operationHistories;
 

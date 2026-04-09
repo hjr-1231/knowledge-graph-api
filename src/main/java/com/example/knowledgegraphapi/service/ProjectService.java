@@ -9,6 +9,8 @@ import com.example.knowledgegraphapi.repository.NodeRepository;
 import com.example.knowledgegraphapi.repository.EdgeRepository;
 import com.example.knowledgegraphapi.repository.OperationHistoryRepository;
 import com.example.knowledgegraphapi.service.OperationService;
+import com.example.knowledgegraphapi.service.RedisService;
+import com.example.knowledgegraphapi.service.CacheKeyManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,13 @@ public class ProjectService {
 
     @Autowired
     private OperationHistoryRepository operationHistoryRepository;
+
+    @Autowired
+    private RedisService redisService;
+
+    // 缓存键定义
+    private static final String PROJECT_CACHE_PREFIX = "project:user:";
+    private static final String ALL_PROJECTS_CACHE_KEY = "project:all";
 
     private final List<Map<String, Object>> mockProjects = new ArrayList<>();
     private AtomicLong projectIdGenerator;
@@ -89,6 +98,15 @@ public class ProjectService {
                 project.setUser(user);
             }
             projectRepository.save(project);
+            
+            // 清除相关缓存
+            if (userId != null) {
+                String userCacheKey = PROJECT_CACHE_PREFIX + userId;
+                redisService.delete(userCacheKey);
+                System.out.println("【ProjectService】清除用户项目缓存，用户ID：" + userId);
+            }
+            redisService.delete(ALL_PROJECTS_CACHE_KEY);
+            System.out.println("【ProjectService】清除所有项目缓存");
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -108,7 +126,16 @@ public class ProjectService {
      */
     public String getUserProjects(Long userId) {
         try {
-            List<Project> projects = projectRepository.findByUserId(userId);
+            // 尝试从Redis缓存获取
+            String cacheKey = PROJECT_CACHE_PREFIX + userId;
+            Object cachedData = redisService.get(cacheKey);
+            if (cachedData != null) {
+                System.out.println("【ProjectService】从Redis缓存获取项目列表，用户ID：" + userId);
+                return cachedData.toString();
+            }
+
+            // 从数据库获取
+            List<Project> projects = projectRepository.findByUser_Id(userId);
             List<Map<String, Object>> projectList = new ArrayList<>();
             
             for (Project project : projects) {
@@ -124,7 +151,13 @@ public class ProjectService {
             
             // 使用 Jackson 库将对象转换为 JSON 字符串
             com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            return mapper.writeValueAsString(projectList);
+            String result = mapper.writeValueAsString(projectList);
+            
+            // 缓存到Redis
+            redisService.setWithExpire(cacheKey, result, CacheKeyManager.GRAPH_DATA_EXPIRY_SECONDS);
+            System.out.println("【ProjectService】缓存项目列表到Redis，用户ID：" + userId + "，项目数：" + projectList.size());
+            
+            return result;
         } catch (Exception e) {
             e.printStackTrace();
             return "[]";
@@ -134,6 +167,15 @@ public class ProjectService {
     // 返回所有项目数据
     public String getAllProjects() {
         try {
+            // 尝试从Redis缓存获取
+            String cacheKey = ALL_PROJECTS_CACHE_KEY;
+            Object cachedData = redisService.get(cacheKey);
+            if (cachedData != null) {
+                System.out.println("【ProjectService】从Redis缓存获取所有项目列表");
+                return cachedData.toString();
+            }
+
+            // 从数据库获取
             List<Project> projects = projectRepository.findAll();
             List<Map<String, Object>> projectList = new ArrayList<>();
             
@@ -150,7 +192,13 @@ public class ProjectService {
             
             // 使用 Jackson 库将对象转换为 JSON 字符串
             com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            return mapper.writeValueAsString(projectList);
+            String result = mapper.writeValueAsString(projectList);
+            
+            // 缓存到Redis
+            redisService.setWithExpire(cacheKey, result, CacheKeyManager.GRAPH_DATA_EXPIRY_SECONDS);
+            System.out.println("【ProjectService】缓存所有项目列表到Redis，项目数：" + projectList.size());
+            
+            return result;
         } catch (Exception e) {
             e.printStackTrace();
             return "[]";
@@ -171,6 +219,15 @@ public class ProjectService {
                 project.setName(name);
                 project.setDescription(description);
                 projectRepository.save(project);
+                
+                // 清除相关缓存
+                if (project.getUser() != null && project.getUser().getId() != null) {
+                    String userCacheKey = PROJECT_CACHE_PREFIX + project.getUser().getId();
+                    redisService.delete(userCacheKey);
+                    System.out.println("【ProjectService】清除用户项目缓存，用户ID：" + project.getUser().getId());
+                }
+                redisService.delete(ALL_PROJECTS_CACHE_KEY);
+                System.out.println("【ProjectService】清除所有项目缓存");
                 
                 // 记录操作历史
                 if (projectId != null && !projectId.isEmpty()) {
@@ -238,6 +295,15 @@ public class ProjectService {
                 projectRepository.deleteById(project.getId());
                 // 从mockProjects中删除项目
                 boolean removed = mockProjects.removeIf(projectMap -> projectMap.get("id").equals(projectId));
+                
+                // 清除相关缓存
+                if (project.getUser() != null && project.getUser().getId() != null) {
+                    String userCacheKey = PROJECT_CACHE_PREFIX + project.getUser().getId();
+                    redisService.delete(userCacheKey);
+                    System.out.println("【ProjectService】清除用户项目缓存，用户ID：" + project.getUser().getId());
+                }
+                redisService.delete(ALL_PROJECTS_CACHE_KEY);
+                System.out.println("【ProjectService】清除所有项目缓存");
                 
                 result.put("success", true);
                 result.put("message", "项目删除成功");
