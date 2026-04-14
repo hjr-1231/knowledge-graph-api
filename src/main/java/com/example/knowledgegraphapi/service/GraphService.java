@@ -352,13 +352,13 @@ public class GraphService {
             // 验证源节点和目标节点是否存在于已加载的节点中
             if (nodeIds.contains(sourceId) && nodeIds.contains(targetId)) {
                 Map<String, Object> edgeMap = new HashMap<>();
-                // 调换source和target，实现箭头从目标节点指向源节点
-                edgeMap.put("id", "edge-" + targetId + "-" + sourceId + "-" + edge.getRelation());
-                edgeMap.put("source", targetId);
-                edgeMap.put("target", sourceId);
+                // 保持source和target的原始方向，实现箭头从源节点指向目标节点
+                edgeMap.put("id", "edge-" + projectId + "-" + sourceId + "-" + targetId + "-" + edge.getRelation());
+                edgeMap.put("source", sourceId);
+                edgeMap.put("target", targetId);
                 edgeMap.put("relation", edge.getRelation());
                 edgeList.add(edgeMap);
-                log.debug("加载边：源节点={}，目标节点={}，关系={}", targetId, sourceId, edge.getRelation());
+                log.debug("加载边：源节点={}，目标节点={}，关系={}", sourceId, targetId, edge.getRelation());
             } else {
                 // 跳过无效的边（源节点或目标节点不存在）
                 log.warn("跳过无效边：源节点={}，目标节点={}，关系={}（节点不存在）", sourceId, targetId, edge.getRelation());
@@ -609,7 +609,7 @@ public class GraphService {
             edge.put("target", targetId);
             edge.put("relation", relation);
             getProjectEdges(projectId).add(edge);
-            System.out.println("【GraphService】添加边：项目ID=" + projectId + "，ID=" + edgeId + "，源节点=" + targetId + "，目标节点=" + sourceId + "，关系=" + relation);
+            System.out.println("【GraphService】添加边：项目ID=" + projectId + "，ID=" + edgeId + "，源节点=" + sourceId + "，目标节点=" + targetId + "，关系=" + relation);
             
             // 优化缓存更新：只清除相关缓存
             List<String> cacheKeys = new ArrayList<>();

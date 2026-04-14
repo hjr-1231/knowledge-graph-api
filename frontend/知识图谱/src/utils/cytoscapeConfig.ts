@@ -135,8 +135,8 @@ export const styleConfig = [
     style: {
       'width': 2,
       'line-color': '#999',
-      'source-arrow-color': '#999',
-      'source-arrow-shape': 'triangle',
+      'target-arrow-color': '#999',
+      'target-arrow-shape': 'triangle',
       'curve-style': 'bezier',
       'label': 'data(relation)',
       'font-size': 10,
@@ -168,7 +168,7 @@ export const styleConfig = [
     style: {
       'width': 3,
       'line-color': '#667eea',
-      'source-arrow-color': '#667eea'
+      'target-arrow-color': '#667eea'
     }
   }
 ];

@@ -22,17 +22,17 @@ public class LevelCalculator {
         }
 
         // 2. 构建「包含」关系的出边映射（source → target: 包含）
-        // 注意：由于在GraphService中调换了source和target，所以这里的source是子节点，target是父节点
-        Map<String, List<String>> containEdges = new HashMap<>(); // key: targetId (父节点), value: list of sourceId (子节点)
+        // 注意：source是父节点，target是子节点
+        Map<String, List<String>> containEdges = new HashMap<>(); // key: sourceId (父节点), value: list of targetId (子节点)
         Set<String> allChildNodes = new HashSet<>(); // 所有有父节点的节点（即非根节点）
 
         for (Map<String, Object> edge : edges) {
             String relation = edge.get("relation").toString();
             if ("包含".equals(relation)) {
-                String sourceId = edge.get("source").toString(); // 子节点（范围小）
-                String targetId = edge.get("target").toString(); // 父节点（范围大）
-                containEdges.computeIfAbsent(targetId, k -> new ArrayList<>()).add(sourceId);
-                allChildNodes.add(sourceId); // source 是子节点，有父节点 target
+                String sourceId = edge.get("source").toString(); // 父节点（范围大）
+                String targetId = edge.get("target").toString(); // 子节点（范围小）
+                containEdges.computeIfAbsent(sourceId, k -> new ArrayList<>()).add(targetId);
+                allChildNodes.add(targetId); // target 是子节点，有父节点 source
                 log.debug("找到包含关系：{} → {}", sourceId, targetId);
             }
         }
