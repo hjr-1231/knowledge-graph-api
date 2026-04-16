@@ -32,7 +32,7 @@ export const styleConfig = [
       'text-halign': 'center',
       'text-outline-width': 0,
       'text-outline-color': '#fff',
-      'background-color': '#795548', // 默认浅棕色
+      'background-color': '#795548',
       'color': '#000'
     }
   },
@@ -49,7 +49,7 @@ export const styleConfig = [
   {
     selector: 'node[?level][level = 1]',
     style: {
-      'background-color': '#0df116', // 绿色
+      'background-color': '#0df116',
       'width': 100,
       'height': 100,
       'font-size': 14,
@@ -63,7 +63,7 @@ export const styleConfig = [
   {
     selector: 'node[?level][level = 2]',
     style: {
-      'background-color': '#dc80ec', // 浅紫色
+      'background-color': '#dc80ec',
       'width': 90,
       'height': 90,
       'font-size': 13,
@@ -77,7 +77,7 @@ export const styleConfig = [
   {
     selector: 'node[?level][level = 3]',
     style: {
-      'background-color': '#f1abc2', // 浅粉色
+      'background-color': '#f1abc2',
       'width': 85,
       'height': 85,
       'font-size': 12,
@@ -91,7 +91,7 @@ export const styleConfig = [
   {
     selector: 'node[?level][level = 4]',
     style: {
-      'background-color': '#7ab5e4', // 浅蓝色
+      'background-color': '#7ab5e4',
       'width': 80,
       'height': 80,
       'font-size': 11,
@@ -105,7 +105,7 @@ export const styleConfig = [
   {
     selector: 'node[?level][level = 5]',
     style: {
-      'background-color': '#e8cc7a', // 浅黄色
+      'background-color': '#e8cc7a',
       'width': 75,
       'height': 75,
       'font-size': 11,
@@ -119,7 +119,7 @@ export const styleConfig = [
   {
     selector: 'node[?level][level = 6]',
     style: {
-      'background-color': '#d6a695', // 浅棕色
+      'background-color': '#d6a695',
       'width': 70,
       'height': 70,
       'font-size': 10,
@@ -169,6 +169,59 @@ export const styleConfig = [
       'width': 3,
       'line-color': '#667eea',
       'target-arrow-color': '#667eea'
+    }
+  },
+
+  // ========== 水波流动特效样式 ==========
+
+  // 基础水波边样式
+  {
+    selector: 'edge.water-wave',
+    style: {
+      'width': 4,
+      'line-color': '#00d4ff',
+      'target-arrow-color': '#00d4ff',
+      'line-style': 'dashed',
+      'line-dash-pattern': [10, 5],
+      'line-dash-offset': 0,
+      'transition-property': 'line-dash-offset, line-color, width',
+      'transition-duration': '0.3s',
+      'shadow-blur': 10,
+      'shadow-color': '#00d4ff',
+      'shadow-offset-x': 0,
+      'shadow-offset-y': 0
+    }
+  },
+
+  // 高亮目标节点样式
+  {
+    selector: 'node.wave-target',
+    style: {
+      'background-color': '#00d4ff',
+      'border-width': 3,
+      'border-color': '#00ffff',
+      'border-opacity': 0.8,
+      'transition-property': 'background-color, border-width',
+      'transition-duration': '0.3s',
+      'shadow-blur': 15,
+      'shadow-color': '#00d4ff',
+      'width': 90,
+      'height': 90
+    }
+  },
+
+  // 源头节点高亮
+  {
+    selector: 'node.wave-source',
+    style: {
+      'background-color': '#ff6b6b',
+      'border-width': 4,
+      'border-color': '#ff4757',
+      'border-opacity': 1,
+      'shadow-blur': 20,
+      'shadow-color': '#ff6b6b',
+      'width': 110,
+      'height': 110
     }
   }
 ];
