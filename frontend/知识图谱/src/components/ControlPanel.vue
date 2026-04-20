@@ -38,6 +38,11 @@
         <span class="icon">📤</span>
         <span class="text">导出</span>
       </button>
+      <!-- 布局切换按钮 -->
+      <button class="control-button layout-toggle-btn" @click="$emit('toggle-layout')">
+        <span class="icon">⚡</span>
+        <span class="text">{{ layoutMode === 'physics' ? '物理布局' : '自动布局' }}</span>
+      </button>
     </div>
 
     <div class="level-filter">
@@ -67,6 +72,10 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 
+defineProps<{
+  layoutMode?: 'auto' | 'physics';
+}>();
+
 const emit = defineEmits<{
   'reset-view': [];
   'filter-by-level': [level: number];
@@ -76,17 +85,16 @@ const emit = defineEmits<{
   'add-relation': [];
   'undo': [];
   'redo': [];
+  'toggle-layout': [];
 }>();
 
 const searchQuery = ref('');
 const selectedLevel = ref(0);
 
-// 处理搜索
 const handleSearch = () => {
   emit('search-nodes', searchQuery.value);
 };
 
-// 处理层级过滤
 const handleFilterByLevel = (level: number) => {
   selectedLevel.value = level;
   emit('filter-by-level', level);
@@ -169,6 +177,8 @@ const handleFilterByLevel = (level: number) => {
   background-color: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.5);
 }
+
+
 
 .level-filter {
   display: flex;

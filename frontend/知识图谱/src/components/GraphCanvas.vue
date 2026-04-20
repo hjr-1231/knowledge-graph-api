@@ -3,13 +3,13 @@
     <div class="graph-canvas" ref="canvasRef"></div>
     <div v-if="loading" class="loading-overlay">
       <div class="loading-spinner"></div>
-      <p>加载物理引擎中...</p>
+      <p>{{ layoutMode === 'physics' ? '加载物理引擎中...' : '布局计算中...' }}</p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue';
+import { ref, watch, onBeforeUnmount, defineExpose } from 'vue';
 import cytoscape from 'cytoscape';
 import { styleConfig } from '../utils/cytoscapeConfig';
 import * as d3 from 'd3';
@@ -18,9 +18,11 @@ import { saveAs } from 'file-saver';
 
 const props = defineProps<{
   elements: any[];
+  layoutMode?: 'auto' | 'physics';
 }>();
 
 const loading = ref(false);
+const layoutMode = ref<'auto' | 'physics'>('auto');
 
 interface Relation {
   type: string;
@@ -31,6 +33,7 @@ interface Relation {
 
 const emit = defineEmits<{
   'node-click': [nodeData: any, relations: Relation[]];
+  'layout-mode-change': [mode: 'auto' | 'physics'];
 }>();
 
 const canvasRef = ref<HTMLElement | null>(null);
@@ -47,6 +50,19 @@ let currentOtherEdges: any[] = [];
 let currentIncomingEdges: any[] = [];
 let draggedNode: any = null;
 
+// 从 localStorage 读取布局偏好
+const loadLayoutPreference = () => {
+  const saved = localStorage.getItem('graph-layout-mode');
+  if (saved === 'physics' || saved === 'auto') {
+    layoutMode.value = saved;
+  }
+};
+
+// 保存布局偏好
+const saveLayoutPreference = () => {
+  localStorage.setItem('graph-layout-mode', layoutMode.value);
+};
+
 onBeforeUnmount(() => {
   clearEffects();
   if (simulation) {
@@ -57,7 +73,7 @@ onBeforeUnmount(() => {
   }
 });
 
-// 转换数据，使用 Cytoscape 初始布局的位置
+// 转换数据
 const convertToD3Format = (elements: any[], useCyPositions: boolean = false) => {
   d3Nodes = [];
   d3Links = [];
@@ -65,7 +81,6 @@ const convertToD3Format = (elements: any[], useCyPositions: boolean = false) => 
 
   elements.forEach(el => {
     if (el.group === 'nodes' || !el.data.source) {
-      // 如果有 Cytoscape 位置，使用它；否则随机
       let x, y;
       if (useCyPositions && cy) {
         const cyNode = cy.getElementById(el.data.id);
@@ -111,7 +126,7 @@ const convertToD3Format = (elements: any[], useCyPositions: boolean = false) => 
   });
 };
 
-// 初始化 D3-Force 仿真（间距调大）
+// 初始化 D3-Force 仿真
 const initD3Simulation = () => {
   const container = canvasRef.value;
   const width = container?.clientWidth || 800;
@@ -121,7 +136,6 @@ const initD3Simulation = () => {
       .force('link', d3.forceLink(d3Links)
           .id((d: any) => d.id)
           .distance((d: any) => {
-            // 间距调大：包含 180，其他 280
             return d.relation === '包含' || d.relation?.includes('包含') ? 180 : 280;
           })
           .strength((d: any) => {
@@ -129,7 +143,7 @@ const initD3Simulation = () => {
           })
       )
       .force('charge', d3.forceManyBody()
-          .strength((d: any) => -600 * d.mass) // 斥力增强
+          .strength((d: any) => -600 * d.mass)
           .distanceMax(600)
       )
       .force('center', d3.forceCenter(width / 2, height / 2).strength(0.08))
@@ -140,7 +154,7 @@ const initD3Simulation = () => {
           })
           .strength(0.8)
       )
-      .alphaDecay(0.015) // 衰减更慢，稳定更平滑
+      .alphaDecay(0.015)
       .velocityDecay(0.4)
       .on('tick', () => {
         if (!cy) return;
@@ -154,10 +168,10 @@ const initD3Simulation = () => {
       });
 };
 
-const bindEvents = () => {
+// 绑定物理布局的拖动事件
+const bindPhysicsDragEvents = () => {
   if (!cy) return;
 
-  // 拖动开始
   cy.on('grab', 'node', (event: any) => {
     const node = event.target;
     const nodeId = node.id();
@@ -165,49 +179,53 @@ const bindEvents = () => {
 
     if (d3Node) {
       draggedNode = d3Node;
-      // 固定节点，停止物理影响
       d3Node.fx = d3Node.x;
       d3Node.fy = d3Node.y;
-      // 加热仿真，让其他节点响应
       simulation.alpha(0.5).restart();
     }
   });
 
-  // 拖动中
   cy.on('drag', 'node', (event: any) => {
     if (!draggedNode) return;
     const pos = event.target.position();
     draggedNode.fx = pos.x;
     draggedNode.fy = pos.y;
-    // 保持仿真运行，让其他节点跟随
     simulation.alpha(0.2);
   });
 
-  // 拖动结束 - 关键：释放固定，让节点停在新位置
   cy.on('free', 'node', (event: any) => {
     const node = event.target;
     const nodeId = node.id();
     const d3Node = d3Nodes.find(n => n.id === nodeId);
 
     if (d3Node) {
-      // 获取最终位置
       const finalX = d3Node.fx || d3Node.x;
       const finalY = d3Node.fy || d3Node.y;
 
       draggedNode = null;
-
-      // 关键：更新节点的 x/y 为新位置，然后释放固定
       d3Node.x = finalX;
       d3Node.y = finalY;
       d3Node.fx = null;
       d3Node.fy = null;
-
-      // 加热仿真，让其他节点重新找到平衡
       simulation.alpha(0.8).restart();
     }
   });
+};
 
-  // 点击特效
+// 绑定自动布局的拖动事件 - 自由拖动，不锁定
+const bindAutoDragEvents = () => {
+  if (!cy) return;
+
+  // 自动布局下允许自由拖动，不锁定节点
+  cy.on('dragfree', 'node', () => {
+    // 什么都不做，节点保持可拖动状态
+  });
+};
+
+// 绑定点击事件（两种模式共用）
+const bindClickEvents = () => {
+  if (!cy) return;
+
   cy.on('tap', 'node', (event: any) => {
     const node = event.target;
     const nodeData = node.data();
@@ -401,8 +419,81 @@ const startOtherPulseAnimation = (edges: any[]) => {
   }, 50);
 };
 
-// ========== 关键：先用 Cytoscape 布局稳定，再转 D3 ==========
-const initGraph = () => {
+// 自动布局初始化 - 优化参数
+const initAutoLayout = () => {
+  const layout = cy.layout({
+    name: 'cose',
+    padding: 80,
+    nodeRepulsion: 8000,        // 降低斥力，避免节点被弹太远
+    idealEdgeLength: 120,       // 降低理想边长，让布局更紧凑合理
+    nodeOverlap: 20,           // 增加重叠检测
+    componentSpacing: 80,       // 组件间距
+    numIter: 1000,             // 增加迭代次数让布局更稳定
+    animate: true,
+    animationDuration: 500,
+    randomize: false,
+    fit: true,
+    gravity: 0.1,               // 增加向心力，防止节点飘太远
+    nestingFactor: 1.2,
+    coolingFactor: 0.9,         // 降温慢点，布局更精细
+    minTemp: 0.5                // 最低温度
+  });
+
+  layout.run();
+  bindClickEvents();
+  bindAutoDragEvents();
+};
+
+// 物理布局初始化
+const initPhysicsLayout = () => {
+  const layout = cy.layout({
+    name: 'cose',
+    padding: 50,
+    nodeRepulsion: 400000,
+    idealEdgeLength: 200,
+    numIter: 500,
+    animate: false,
+    randomize: false,
+    fit: true
+  });
+
+  layout.pon('layoutstop').then(() => {
+    convertToD3Format(props.elements, true);
+    initD3Simulation();
+    bindClickEvents();
+    bindPhysicsDragEvents();
+    simulation.alpha(0.3).restart();
+  });
+
+  layout.run();
+};
+
+// 获取当前节点位置
+const getCurrentPositions = () => {
+  const positions: Record<string, {x: number, y: number}> = {};
+  if (cy) {
+    cy.nodes().forEach((node: any) => {
+      positions[node.id()] = { ...node.position() };
+    });
+  }
+  return positions;
+};
+
+// 应用位置到 Cytoscape
+const applyPositions = (positions: Record<string, {x: number, y: number}>) => {
+  if (!cy) return;
+  cy.batch(() => {
+    Object.entries(positions).forEach(([id, pos]) => {
+      const node = cy.getElementById(id);
+      if (node && node.length > 0) {
+        node.position(pos);
+      }
+    });
+  });
+};
+
+// 主初始化函数
+const initGraph = (preservePositions: boolean = false) => {
   if (!canvasRef.value || props.elements.length === 0) {
     console.log('容器或数据未准备好');
     return;
@@ -410,40 +501,10 @@ const initGraph = () => {
 
   loading.value = true;
 
-  // 第一步：用 Cytoscape cose 布局获得稳定位置
-  cy = cytoscape({
-    container: canvasRef.value,
-    elements: props.elements,
-    style: styleConfig as any,
-    layout: {
-      name: 'cose',
-      padding: 50,
-      nodeRepulsion: 400000,
-      idealEdgeLength: 200, // 初始间距也大一点
-      numIter: 500 // 足够多的迭代次数
-    }
-  });
+  // 保存位置（如果需要保持）
+  const savedPositions = preservePositions ? getCurrentPositions() : null;
 
-  console.log('Cytoscape 初始布局完成');
-
-  // 第二步：用 Cytoscape 的位置初始化 D3
-  convertToD3Format(props.elements, true);
-  console.log('D3数据转换完成，使用Cytoscape位置');
-
-  // 第三步：启动 D3 物理引擎
-  initD3Simulation();
-  bindEvents();
-
-  // 温和启动，不要剧烈抖动
-  simulation.alpha(0.3).restart();
-
-  loading.value = false;
-  console.log('D3物理引擎已启动');
-};
-
-watch(() => props.elements, (newElements) => {
-  if (!canvasRef.value || newElements.length === 0) return;
-
+  // 清理旧实例
   if (simulation) {
     simulation.stop();
     simulation = null;
@@ -452,25 +513,84 @@ watch(() => props.elements, (newElements) => {
     cy.destroy();
     cy = null;
   }
-
   clearEffects();
 
-  // 延迟确保DOM就绪
+  // 创建 Cytoscape 实例
+  cy = cytoscape({
+    container: canvasRef.value,
+    elements: props.elements,
+    style: styleConfig as any,
+    layout: { name: 'preset' } // 先用 preset，后面再跑布局
+  });
+
+  // 恢复位置（如果之前有保存）
+  if (savedPositions && Object.keys(savedPositions).length > 0) {
+    applyPositions(savedPositions);
+  }
+
+  // 根据模式初始化
+  if (layoutMode.value === 'auto') {
+    initAutoLayout();
+  } else {
+    initPhysicsLayout();
+  }
+
+  loading.value = false;
+};
+
+// 切换布局模式
+const toggleLayoutMode = () => {
+  const newMode = layoutMode.value === 'auto' ? 'physics' : 'auto';
+  layoutMode.value = newMode;
+  saveLayoutPreference();
+  emit('layout-mode-change', newMode);
+
+  // 切换时保持当前位置
+  initGraph(true);
+};
+
+// 设置布局模式
+const setLayoutMode = (mode: 'auto' | 'physics') => {
+  if (layoutMode.value === mode) return;
+  layoutMode.value = mode;
+  saveLayoutPreference();
+  emit('layout-mode-change', mode);
+  initGraph(true);
+};
+
+// 监听数据变化
+watch(() => props.elements, (newElements) => {
+  if (!canvasRef.value || newElements.length === 0) return;
+
+  clearEffects();
   setTimeout(() => {
-    initGraph();
+    initGraph(false); // 数据变化时不保持位置，重新布局
   }, 100);
 }, { deep: true, immediate: true });
 
+// 监听外部传入的 layoutMode
+watch(() => props.layoutMode, (newMode) => {
+  if (newMode && newMode !== layoutMode.value) {
+    setLayoutMode(newMode);
+  }
+});
+
+// 初始加载偏好
+loadLayoutPreference();
+
 const resetView = () => {
-  if (!simulation || !cy) return;
+  if (!cy) return;
 
-  // 重新居中并加热
-  const container = canvasRef.value;
-  const width = container?.clientWidth || 800;
-  const height = container?.clientHeight || 600;
-
-  simulation.force('center', d3.forceCenter(width / 2, height / 2).strength(0.1));
-  simulation.alpha(1).restart();
+  if (layoutMode.value === 'physics' && simulation) {
+    const container = canvasRef.value;
+    const width = container?.clientWidth || 800;
+    const height = container?.clientHeight || 600;
+    simulation.force('center', d3.forceCenter(width / 2, height / 2).strength(0.1));
+    simulation.alpha(1).restart();
+  } else {
+    // 自动布局重新 fit
+    cy.fit();
+  }
 
   clearClickEffects();
 };
@@ -625,7 +745,10 @@ defineExpose({
   resetView,
   filterByLevel,
   searchNodes,
-  exportGraph
+  exportGraph,
+  toggleLayoutMode,
+  setLayoutMode,
+  getLayoutMode: () => layoutMode.value
 });
 </script>
 

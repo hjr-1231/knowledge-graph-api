@@ -26,6 +26,8 @@
               @add-relation="showAddRelationModal = true"
               @undo="undo"
               @redo="redo"
+              @toggle-layout="toggleLayout"
+              :layout-mode="currentLayoutMode"
           />
           <div class="user-profile">
             <button class="user-avatar" @click="toggleUserMenu">
@@ -143,7 +145,9 @@
       <div class="graph-content">
         <GraphCanvas
             :elements="graphElements"
+            :layout-mode="currentLayoutMode"
             @node-click="handleNodeClick"
+            @layout-mode-change="handleLayoutModeChange"
             ref="graphCanvasRef"
         />
       </div>
@@ -530,6 +534,13 @@ const showUserInfoModal = ref(false);
 const showAvatarViewModal = ref(false);
 const showDeleteAccountModal = ref(false);
 const showChangePasswordModal = ref(false);
+const currentLayoutMode = ref<'auto' | 'physics'>('auto');
+const toggleLayout = () => {
+  graphCanvasRef.value?.toggleLayoutMode();
+};
+const handleLayoutModeChange = (mode: 'auto' | 'physics') => {
+  currentLayoutMode.value = mode;
+};
 const currentAvatar = ref<string | null>(null);
 
 // 修改密码相关
