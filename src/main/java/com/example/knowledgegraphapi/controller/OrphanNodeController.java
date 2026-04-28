@@ -1,5 +1,6 @@
 package com.example.knowledgegraphapi.controller;
 
+import com.example.knowledgegraphapi.service.MessageProducer;
 import com.example.knowledgegraphapi.service.OrphanNodeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -15,12 +16,16 @@ public class OrphanNodeController {
     @Autowired
     private OrphanNodeService orphanNodeService;
 
+    @Autowired
+    private MessageProducer messageProducer;
+
     /**
-     * 手动触发孤立节点扫描
+     * 异步触发孤立节点扫描
      */
     @PostMapping("/scan")
     public Map<String, Object> scanOrphanNodes(@RequestParam(value = "projectId", required = false) String projectId) {
-        return orphanNodeService.scanAndMarkOrphanNodes(projectId);
+        messageProducer.sendOrphanScan(projectId);
+        return Map.of("success", true, "message", "孤立节点扫描任务已提交，后台处理中");
     }
 
     /**

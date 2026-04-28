@@ -49,8 +49,17 @@ public class OperationService {
     // 操作历史最大长度
     private static final int MAX_OPERATION_HISTORY_SIZE = 100;
 
+    @Autowired
+    private MessageProducer messageProducer;
     /**
-     * 记录操作历史
+     * 异步记录操作历史
+     */
+    public void recordOperationAsync(String projectId, String operationType, Object operationData) {
+        messageProducer.sendOperationHistory(projectId, operationType, operationData);
+    }
+
+    /**
+     * 同步记录操作历史(供消费者调用)
      * @param projectId 项目ID
      * @param operationType 操作类型
      * @param operationData 操作数据
