@@ -602,6 +602,18 @@ const filterByLevel = (level: number) => {
   if (level === 0) {
     cy.nodes().show();
     cy.edges().show();
+  } else if (level === 6) {
+    // 6级及以上：显示 level >= 6 的节点
+    cy.nodes().hide();
+    cy.edges().hide();
+    const nodes = cy.nodes();
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      const nodeLevel = parseInt(node.data('level'));
+      if (nodeLevel >= 6) {
+        node.show();
+      }
+    }
   } else {
     cy.nodes().hide();
     cy.edges().hide();

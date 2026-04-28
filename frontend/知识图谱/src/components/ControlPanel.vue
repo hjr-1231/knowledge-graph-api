@@ -45,24 +45,20 @@
       </button>
     </div>
 
-    <div class="level-filter">
-      <h4 class="filter-title">层级过滤</h4>
-      <div class="level-buttons">
+    <div class="level-filter-wrapper">
+      <button class="control-button level-filter-btn" @click="showLevelMenu = !showLevelMenu">
+        <span>{{ levelOptions.find(o => o.value === selectedLevel)?.label || '全部层级' }}</span>
+        <span class="dropdown-arrow">▼</span>
+      </button>
+      <div v-if="showLevelMenu" class="level-dropdown-menu">
         <button
-            v-for="level in 6"
-            :key="level"
-            class="level-button"
-            :class="{ active: selectedLevel === level }"
-            @click="handleFilterByLevel(level)"
+            v-for="option in levelOptions"
+            :key="option.value"
+            class="level-menu-item"
+            :class="{ active: selectedLevel === option.value }"
+            @click="selectLevel(option.value)"
         >
-          {{ level }}级
-        </button>
-        <button
-            class="level-button"
-            :class="{ active: selectedLevel === 0 }"
-            @click="handleFilterByLevel(0)"
-        >
-          全部
+          {{ option.label }}
         </button>
       </div>
     </div>
@@ -70,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 
 defineProps<{
   layoutMode?: 'auto' | 'physics';
@@ -90,15 +86,43 @@ const emit = defineEmits<{
 
 const searchQuery = ref('');
 const selectedLevel = ref(0);
+const showLevelMenu = ref(false);
+
+const levelOptions = [
+  { value: 0, label: '全部层级' },
+  { value: 1, label: '1级层级' },
+  { value: 2, label: '2级层级' },
+  { value: 3, label: '3级层级' },
+  { value: 4, label: '4级层级' },
+  { value: 5, label: '5级层级' },
+  { value: 6, label: '其余节点' }
+];
+
+const selectLevel = (level: number) => {
+  selectedLevel.value = level;
+  showLevelMenu.value = false;
+  emit('filter-by-level', level);
+};
 
 const handleSearch = () => {
   emit('search-nodes', searchQuery.value);
 };
 
-const handleFilterByLevel = (level: number) => {
-  selectedLevel.value = level;
-  emit('filter-by-level', level);
+// 点击外部关闭下拉框
+const handleClickOutside = (event: MouseEvent) => {
+  const levelFilter = document.querySelector('.level-filter-wrapper');
+  if (levelFilter && !levelFilter.contains(event.target as Node)) {
+    showLevelMenu.value = false;
+  }
 };
+
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside);
+});
 </script>
 
 <style scoped>
@@ -180,44 +204,70 @@ const handleFilterByLevel = (level: number) => {
 
 
 
-.level-filter {
+.level-filter-wrapper {
+  position: relative;
+}
+
+.level-filter-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.filter-title {
-  color: white;
-  font-size: 14px;
-  font-weight: 500;
-  margin: 0;
-}
-
-.level-buttons {
-  display: flex;
   gap: 5px;
-}
-
-.level-button {
-  padding: 5px 10px;
+  padding: 8px 12px;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
   background-color: rgba(255, 255, 255, 0.1);
   color: white;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   transition: all 0.3s ease;
+  min-width: 100px;
+  justify-content: space-between;
 }
 
-.level-button:hover {
+.level-filter-btn:hover {
   background-color: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.5);
 }
 
-.level-button.active {
-  background-color: rgba(255, 255, 255, 0.3);
-  border-color: rgba(255, 255, 255, 0.7);
-  font-weight: 600;
+.dropdown-arrow {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.level-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  background-color: white;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+  width: 140px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.level-menu-item {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+  color: #333;
+}
+
+.level-menu-item:hover {
+  background-color: #f5f5f5;
+}
+
+.level-menu-item.active {
+  background-color: rgba(102, 126, 234, 0.1);
+  color: #667eea;
+  font-weight: 500;
 }
 
 .icon {
