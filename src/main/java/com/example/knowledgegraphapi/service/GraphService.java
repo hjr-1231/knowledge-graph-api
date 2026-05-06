@@ -7,6 +7,7 @@ import com.example.knowledgegraphapi.repository.NodeRepository;
 import com.example.knowledgegraphapi.repository.EdgeRepository;
 import com.example.knowledgegraphapi.repository.ProjectRepository;
 import com.github.benmanes.caffeine.cache.Cache;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
@@ -57,6 +58,9 @@ public class GraphService {
 
     @Autowired
     private NodeSearchService nodeSearchService;
+
+    @Autowired
+    private MetricsService metricsService;
 
     private final Map<String, List<Map<String, Object>>> projectNodes = new ConcurrentHashMap<>();
     private final Map<String, List<Map<String, Object>>> projectEdges = new ConcurrentHashMap<>();
@@ -171,13 +175,18 @@ public class GraphService {
     }
 
     public Map<String, List<Map<String, Object>>> getGraphData(String projectId) {
+        Timer.Sample sample = metricsService.startGraphDataLoadTimer();
+
         if (projectId == null || projectId.isEmpty()) {
-            return getGraphDataFromMemory(projectId);
+            Map<String, List<Map<String, Object>>> result = getGraphDataFromMemory(projectId);
+            metricsService.stopGraphDataLoadTimer(sample);
+            return result;
         }
 
         Object local = localCache.getIfPresent(projectId);
         if (local != null) {
             System.out.println("【GraphService】本地缓存命中，项目ID：" + projectId);
+            metricsService.stopGraphDataLoadTimer(sample);
             return (Map<String, List<Map<String, Object>>>) local;
         }
 
@@ -186,6 +195,7 @@ public class GraphService {
         if (redis != null) {
             System.out.println("【GraphService】Redis缓存命中，项目ID：" + projectId);
             localCache.put(projectId, redis);
+            metricsService.stopGraphDataLoadTimer(sample);
             return (Map<String, List<Map<String, Object>>>) redis;
         }
 
@@ -199,6 +209,7 @@ public class GraphService {
             System.out.println("【GraphService】数据已回填到Redis和本地缓存");
         }
 
+        metricsService.stopGraphDataLoadTimer(sample);
         return data;
     }
 
@@ -427,6 +438,9 @@ public class GraphService {
 
             nodeSearchService.syncNode(nodeId, name, projectId, 0);
 
+            metricsService.recordNodeAdd();
+            metricsService.setActiveNodeCount(getProjectNodes(projectId).size());
+
             return nodeId;
         } catch (Exception e) {
             e.printStackTrace();
@@ -517,6 +531,9 @@ public class GraphService {
             System.out.println("【GraphService】添加边：项目ID=" + projectId + "，ID=" + edgeId);
 
             messageProducer.sendCacheClear(projectId);
+
+            metricsService.recordRelationAdd();
+            metricsService.setActiveEdgeCount(getProjectEdges(projectId).size());
         } catch (Exception e) {
             e.printStackTrace();
             System.out.println("【GraphService】添加边失败：" + e.getMessage());
@@ -589,6 +606,9 @@ public class GraphService {
 
             loadDataFromDatabase(projectId);
             messageProducer.sendCacheClear(projectId);
+
+            metricsService.recordNodeDelete();
+            metricsService.setActiveNodeCount(getProjectNodes(projectId).size());
         } catch (Exception e) {
             e.printStackTrace();
             loadDataFromDatabase(projectId);
@@ -627,6 +647,8 @@ public class GraphService {
 
             loadDataFromDatabase(projectId);
             messageProducer.sendCacheClear(projectId);
+
+            metricsService.recordNodeUpdate();
         } catch (Exception e) {
             e.printStackTrace();
             loadDataFromDatabase(projectId);
@@ -736,6 +758,9 @@ public class GraphService {
 
             loadDataFromDatabase(projectId);
             messageProducer.sendCacheClear(projectId);
+
+            metricsService.recordRelationDelete();
+            metricsService.setActiveEdgeCount(getProjectEdges(projectId).size());
         } catch (Exception e) {
             e.printStackTrace();
             loadDataFromDatabase(projectId);

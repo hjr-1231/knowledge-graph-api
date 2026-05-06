@@ -18,6 +18,9 @@ public class NodeSearchService {
     @Autowired
     private NodeSearchRepository nodeSearchRepository;
 
+    @Autowired
+    private MetricsService metricsService;
+
     /**
      * 同步节点到 ES（增改时调用）
      */
@@ -49,6 +52,7 @@ public class NodeSearchService {
     public List<Map<String, Object>> searchNodes(String projectId, String keyword) {
         List<NodeDocument> docs = nodeSearchRepository.findByProjectIdAndNameContaining(projectId, keyword);
         List<Map<String, Object>> results = new ArrayList<>();
+
 
         for (NodeDocument doc : docs) {
             Map<String, Object> map = new HashMap<>();

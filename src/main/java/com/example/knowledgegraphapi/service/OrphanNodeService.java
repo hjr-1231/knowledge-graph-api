@@ -36,6 +36,9 @@ public class OrphanNodeService {
     @Autowired
     private RedisService redisService;
 
+    @Autowired
+    private MetricsService metricsService;
+
     /**
      * 扫描并标记孤立节点
      * 孤立节点定义：没有任何入边和出边的节点
@@ -124,6 +127,9 @@ public class OrphanNodeService {
             result.put("message", "扫描失败：" + e.getMessage());
         }
 
+        // 在 return result; 之前添加：
+        metricsService.recordOrphanScan();
+        metricsService.setOrphanNodeCount(newOrphanFound);
         return result;
     }
 
@@ -259,6 +265,9 @@ public class OrphanNodeService {
             result.put("success", false);
             result.put("message", "清理失败：" + e.getMessage());
         }
+
+        // 在 return result; 之前添加：
+        metricsService.recordOrphanCleanup();
 
         return result;
     }

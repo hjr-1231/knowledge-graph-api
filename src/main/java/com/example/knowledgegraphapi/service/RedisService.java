@@ -5,22 +5,26 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class RedisService {
-    
+
     // 缓存统计字段
     private AtomicLong cacheHits = new AtomicLong(0);
     private AtomicLong cacheMisses = new AtomicLong(0);
 
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
+
+    @Autowired
+    private MetricsService metricsService;
 
     /**
      * 存储数据到Redis
@@ -42,20 +46,24 @@ public class RedisService {
     }
 
     /**
-     * 从Redis获取数据
+     * 从Redis获取数据（带Micrometer指标埋点）
      * @param key 键
      * @return 值
      */
     public Object get(String key) {
+        io.micrometer.core.instrument.Timer.Sample sample = metricsService.startCacheTimer();
         Object value = redisTemplate.opsForValue().get(key);
         if (value != null) {
             cacheHits.incrementAndGet();
+            metricsService.recordCacheHit();
         } else {
             cacheMisses.incrementAndGet();
+            metricsService.recordCacheMiss();
         }
+        metricsService.stopCacheTimer(sample);
         return value;
     }
-    
+
     /**
      * 获取缓存统计信息
      * @return 缓存统计数据
@@ -68,23 +76,23 @@ public class RedisService {
         stats.put("hitRate", total > 0 ? Math.round((double) cacheHits.get() / total * 100) : 0);
         return stats;
     }
-    
+
     /**
      * 获取Redis内存使用情况
      * @return 内存使用信息
      */
     public Map<String, Object> getMemoryInfo() {
         return (Map<String, Object>) redisTemplate.execute(
-            (RedisCallback<Object>) connection -> {
-                try {
-                    return connection.info("memory");
-                } catch (Exception e) {
-                    return new HashMap<>();
+                (RedisCallback<Object>) connection -> {
+                    try {
+                        return connection.info("memory");
+                    } catch (Exception e) {
+                        return new HashMap<>();
+                    }
                 }
-            }
         );
     }
-    
+
     /**
      * 缓存预热
      * @param key 键
@@ -95,7 +103,7 @@ public class RedisService {
         setWithExpire(key, value, expire);
         System.out.println("【RedisService】缓存预热: " + key);
     }
-    
+
     /**
      * 定期清理过期缓存
      */
@@ -103,7 +111,7 @@ public class RedisService {
         // Redis会自动清理过期键，这里可以添加自定义清理逻辑
         System.out.println("【RedisService】清理过期缓存");
     }
-    
+
     /**
      * 存储加密数据
      * @param key 键
@@ -114,7 +122,7 @@ public class RedisService {
         String encryptedValue = encrypt(value, secret);
         set(key, encryptedValue);
     }
-    
+
     /**
      * 获取加密数据
      * @param key 键
@@ -128,7 +136,7 @@ public class RedisService {
         }
         return null;
     }
-    
+
     /**
      * 简单的加密方法
      * @param value 原始值
@@ -146,7 +154,7 @@ public class RedisService {
         }
         return encrypted.toString();
     }
-    
+
     /**
      * 简单的解密方法
      * @param value 加密值
@@ -164,7 +172,7 @@ public class RedisService {
         }
         return decrypted.toString();
     }
-    
+
     /**
      * 定期备份Redis数据
      * @param backupPath 备份路径
@@ -288,7 +296,7 @@ public class RedisService {
     public Set<Object> getSortedSetRange(String key, long start, long end) {
         return redisTemplate.opsForZSet().range(key, start, end);
     }
-    
+
     /**
      * 从列表左侧添加元素
      * @param key 键
@@ -298,7 +306,7 @@ public class RedisService {
     public Long lpush(String key, Object value) {
         return redisTemplate.opsForList().leftPush(key, value);
     }
-    
+
     /**
      * 从列表左侧获取并移除元素
      * @param key 键
@@ -308,7 +316,7 @@ public class RedisService {
         Object value = redisTemplate.opsForList().leftPop(key);
         return value != null ? value.toString() : null;
     }
-    
+
     /**
      * 截取列表指定范围的元素
      * @param key 键

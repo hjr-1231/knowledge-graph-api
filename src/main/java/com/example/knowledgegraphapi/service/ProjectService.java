@@ -45,6 +45,10 @@ public class ProjectService {
     @Autowired
     private RedisService redisService;
 
+    // 在 GraphService 的现有 @Autowired 字段后添加：
+    @Autowired
+    private MetricsService metricsService;
+
     // 缓存键定义
     private static final String PROJECT_CACHE_PREFIX = "project:user:";
     private static final String ALL_PROJECTS_CACHE_KEY = "project:all";
@@ -116,6 +120,8 @@ public class ProjectService {
         result.put("description", description);
         result.put("success", true);
         result.put("message", "项目创建成功");
+        // 在 return result; 之前添加：
+        metricsService.recordProjectCreate();
         return result;
     }
 
@@ -316,6 +322,9 @@ public class ProjectService {
             result.put("success", false);
             result.put("message", "项目删除失败: " + e.getMessage());
         }
+
+        // 在 return result; 之前添加：
+        metricsService.recordProjectDelete();
         return result;
     }
 

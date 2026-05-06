@@ -186,10 +186,7 @@ export const styleConfig = [
       'line-dash-offset': 0,
       'transition-property': 'line-dash-offset, line-color, width',
       'transition-duration': '0.3s',
-      'shadow-blur': 10,
-      'shadow-color': '#00d4ff',
-      'shadow-offset-x': 0,
-      'shadow-offset-y': 0
+      'opacity': 0.9
     }
   },
 
@@ -203,8 +200,6 @@ export const styleConfig = [
       'border-opacity': 0.8,
       'transition-property': 'background-color, border-width',
       'transition-duration': '0.3s',
-      'shadow-blur': 15,
-      'shadow-color': '#00d4ff',
       'width': 90,
       'height': 90
     }
@@ -218,8 +213,6 @@ export const styleConfig = [
       'border-width': 4,
       'border-color': '#ff4757',
       'border-opacity': 1,
-      'shadow-blur': 20,
-      'shadow-color': '#ff6b6b',
       'width': 110,
       'height': 110
     }

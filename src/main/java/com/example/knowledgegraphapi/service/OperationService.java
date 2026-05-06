@@ -44,6 +44,9 @@ public class OperationService {
     @Lazy
     private GraphService graphService;
 
+    @Autowired
+    private MetricsService metricsService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // 操作历史最大长度
@@ -140,6 +143,9 @@ public class OperationService {
                 // 清除相关缓存
                 graphService.clearCache(projectId);
 
+                // 在 return Map.of("success", true... 之前添加：
+                metricsService.recordUndo();
+
                 return Map.of("success", true, "message", "撤销操作成功");
             } else {
                 return Map.of("success", false, "message", "撤销操作失败");
@@ -180,6 +186,9 @@ public class OperationService {
 
                 // 清除相关缓存
                 graphService.clearCache(projectId);
+
+                // 在 return Map.of("success", true... 之前添加：
+                metricsService.recordRedo();
 
                 return Map.of("success", true, "message", "重做操作成功");
             } else {

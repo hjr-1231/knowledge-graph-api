@@ -16,6 +16,9 @@ public class MessageProducer {
     @Autowired
     private RabbitTemplate rabbitTemplate;
 
+    @Autowired
+    private MetricsService metricsService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
@@ -39,6 +42,7 @@ public class MessageProducer {
         } catch (Exception e) {
             log.error("发送操作历史消息失败：{}", e.getMessage(), e);
         }
+        metricsService.recordMessagePublish();
     }
 
     /**
@@ -60,6 +64,7 @@ public class MessageProducer {
         } catch (Exception e) {
             log.error("发送孤立节点扫描消息失败：{}", e.getMessage(), e);
         }
+        metricsService.recordMessagePublish();
     }
 
     /**
@@ -81,5 +86,6 @@ public class MessageProducer {
         } catch (Exception e) {
             log.error("发送缓存清除消息失败：{}", e.getMessage(), e);
         }
+        metricsService.recordMessagePublish();
     }
 }

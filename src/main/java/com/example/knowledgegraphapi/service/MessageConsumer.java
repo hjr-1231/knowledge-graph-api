@@ -22,6 +22,9 @@ public class MessageConsumer {
     @Autowired
     private GraphService graphService;
 
+    @Autowired
+    private MetricsService metricsService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
@@ -41,6 +44,7 @@ public class MessageConsumer {
         } catch (Exception e) {
             log.error("处理操作历史消息失败：{}", e.getMessage(), e);
         }
+        metricsService.recordMessageConsume();
     }
 
     /**
@@ -58,6 +62,7 @@ public class MessageConsumer {
         } catch (Exception e) {
             log.error("处理孤立节点扫描消息失败：{}", e.getMessage(), e);
         }
+        metricsService.recordMessageConsume();
     }
 
     /**
@@ -75,5 +80,6 @@ public class MessageConsumer {
         } catch (Exception e) {
             log.error("处理缓存清除消息失败：{}", e.getMessage(), e);
         }
+        metricsService.recordMessageConsume();
     }
 }

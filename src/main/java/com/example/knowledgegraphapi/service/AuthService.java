@@ -51,6 +51,9 @@ public class AuthService {
     @Autowired
     private OperationHistoryRepository operationHistoryRepository;
 
+    @Autowired
+    private MetricsService metricsService;
+
     /**
      * 登录
      * @param username 用户名
@@ -65,6 +68,9 @@ public class AuthService {
                     new UsernamePasswordAuthenticationToken(username, password)
             );
 
+            // 在 return jwtUtil.generateToken(username); 之前添加：
+            metricsService.recordUserLogin();
+            metricsService.incrementOnlineUser();
             // 生成token
             return jwtUtil.generateToken(username);
         } catch (Exception e) {
@@ -125,6 +131,8 @@ public class AuthService {
         user.setEmail(email);
         user.setPhone(phone);
 
+        // 在 return userRepository.save(user); 之前添加：
+        metricsService.recordUserRegister();
         // 保存用户
         return userRepository.save(user);
     }
